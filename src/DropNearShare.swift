@@ -152,6 +152,8 @@ final class CDPClientSession: @unchecked Sendable {
     private var hostCapabilities: UInt64 = 0
     private(set) var remoteName: String?
     private(set) var upgradedToTCP = false
+    /// The PC's network address, once known (TCP session or after an upgrade).
+    var networkHost: String? { link.isBluetooth ? nil : link.remoteHost }
 
     private var connectWaiter: CheckedContinuation<Void, Error>?
     private var channelWaiters: [UInt64: CheckedContinuation<UInt64, Error>] = [:]
@@ -338,7 +340,10 @@ final class CDPClientSession: @unchecked Sendable {
             hostCertificate = cert
             if type == .deviceAuthResponse {
                 reply(to: header, .userDeviceAuthRequest, authPayload())
-            } else if link.isBluetooth && hostCapabilities & 0x2 != 0 && upgrade == nil {
+            } else if link.isBluetooth && upgrade == nil {
+                // Always ask, as the reference client does: some Windows 11
+                // builds don't set the upgrade bit in their capabilities yet
+                // still accept the upgrade. A refusal costs one round trip.
                 beginUpgrade(after: header)
             } else {
                 reply(to: header, .authDoneRequest, [])
@@ -391,7 +396,7 @@ final class CDPClientSession: @unchecked Sendable {
         var w = WireWriter()
         w.raw(id); w.u16(1); w.u16(2); w.u32(0)          // one endpoint kind: TCP
         sendConnect(.upgradeRequest, w.bytes)
-        q.asyncAfter(deadline: .now() + 6) { [weak self] in self?.finishUpgrade(success: false) }
+        q.asyncAfter(deadline: .now() + 8) { [weak self] in self?.finishUpgrade(success: false) }
     }
 
     private func handleUpgrade(_ type: CDPConnectType, _ header: CDPHeader, _ r: inout WireReader, from source: DropLink) throws {
@@ -404,6 +409,7 @@ final class CDPClientSession: @unchecked Sendable {
                 let host = try r.string(), service = try r.string(), kind = try r.u16()
                 if kind == 2, let port = UInt16(service), !host.isEmpty { hosts.append((host, port)) }
             }
+            hosts = Self.rankUpgradeHosts(hosts)
             guard !hosts.isEmpty else { finishUpgrade(success: false); return }
             Task { [weak self] in
                 guard let self else { return }
@@ -442,9 +448,36 @@ final class CDPClientSession: @unchecked Sendable {
         reply(to: attempt.header, .authDoneRequest, [])
     }
 
+    /// Windows lists every adapter it has. On Windows 11 that often means
+    /// WSL / Hyper-V / VPN adapters come before the real Wi-Fi one, so
+    /// addresses on the Mac's own subnet go first, then ordinary private
+    /// IPv4, then the rest. Link-local addresses can't be reached from the Mac.
+    static func rankUpgradeHosts(_ hosts: [(String, UInt16)], mac: [DropNetwork.Interface] = DropNetwork.interfaces()) -> [(String, UInt16)] {
+        func v4(_ s: String) -> [UInt8]? {
+            let parts = s.split(separator: ".").compactMap { UInt8($0) }
+            return parts.count == 4 && s.split(separator: ".").count == 4 ? parts : nil
+        }
+        let macNets: [[UInt8]] = mac.compactMap { v4($0.address).map { Array($0.prefix(3)) } }
+        func rank(_ h: String) -> Int? {
+            if h.contains("%") || h.lowercased().hasPrefix("fe80") { return nil }
+            guard let a = v4(h) else { return 5 }                      // IPv6
+            if a[0] == 169 && a[1] == 254 || a[0] == 127 || a[0] == 0 { return nil }
+            if macNets.contains(Array(a.prefix(3))) { return 0 }
+            if a[0] == 192 && a[1] == 168 || a[0] == 10 { return 1 }
+            if a[0] == 172 && (16...31).contains(a[1]) { return 3 }   // often WSL / Hyper-V
+            return 2
+        }
+        var seen = Set<String>()
+        return hosts.enumerated()
+            .compactMap { i, h in rank(h.0).map { (r: $0, i: i, h: h) } }
+            .filter { seen.insert("\($0.h.0):\($0.h.1)").inserted }
+            .sorted { ($0.r, $0.i) < ($1.r, $1.i) }
+            .map(\.h)
+    }
+
     private static func firstReachable(_ hosts: [(String, UInt16)], queue: DispatchQueue) async -> DropLink? {
         await withTaskGroup(of: DropLink?.self) { group in
-            for (h, p) in hosts.prefix(6) {
+            for (h, p) in hosts.prefix(10) {
                 group.addTask { try? await TCPLink.connect(host: h, port: p, timeout: 2.5, queue: queue) }
             }
             var winner: DropLink?
@@ -630,7 +663,15 @@ final class CDPLANDiscovery: @unchecked Sendable {
     private var source: DispatchSourceRead?
     private var timer: DispatchSourceTimer?
     private var startedAt = Date()
+    private var unicast: Set<String> = []
     var onFound: ((Found) -> Void)?
+
+    /// PCs seen before. Asked directly as well as by broadcast, because many
+    /// routers (mesh Wi-Fi especially) drop broadcasts between wireless devices.
+    func setKnownAddresses(_ ips: [String]) {
+        let clean = Set(ips.filter { $0.split(separator: ".").count == 4 })
+        q.async { self.unicast = clean }
+    }
     private(set) var error: String?
 
     func start() {
@@ -686,6 +727,7 @@ final class CDPLANDiscovery: @unchecked Sendable {
         if Date().timeIntervalSince(startedAt) > 5, Int(Date().timeIntervalSince1970 * 2) % 4 != 0 { return }
         var targets = Set(DropNetwork.interfaces().compactMap(\.broadcast))
         targets.insert("255.255.255.255")
+        targets.formUnion(unicast)
         for t in targets { send(to: t) }
     }
 
@@ -787,6 +829,7 @@ final class NearShareSender: @unchecked Sendable {
 
     var peerCertificate: [UInt8]? { session.hostCertificate }
     var peerName: String? { session.remoteName }
+    var peerNetworkHost: String? { session.networkHost }
     var movedToWiFi: Bool { session.upgradedToTCP }
 
     func run(acceptTimeout: TimeInterval = 120) async throws {

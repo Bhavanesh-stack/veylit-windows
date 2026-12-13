@@ -108,6 +108,13 @@ func testWire() {
     let found = CDPLANDiscovery.parsePresence(pkt, from: "10.0.0.9")
     check(found?.name == "DESKTOP-ÆØ" && found?.type == 15 && found?.address == "10.0.0.9", "presence response parsing")
     check(CDPLANDiscovery.parsePresence(CDPLANDiscovery.presenceRequest, from: "x") == nil, "own presence requests are ignored")
+    do {
+        // Windows 11 lists WSL / Hyper-V adapters before Wi-Fi; the Mac's own subnet must win.
+        let mac = [DropNetwork.Interface(name: "en0", address: "192.168.1.20", broadcast: "192.168.1.255")]
+        let ranked = CDPClientSession.rankUpgradeHosts([("172.24.80.1", 5040), ("fe80::1%12", 5040), ("169.254.3.4", 5040),
+                                                        ("10.0.0.7", 5040), ("192.168.1.42", 5040), ("192.168.1.42", 5040)], mac: mac)
+        check(ranked.map(\.0) == ["192.168.1.42", "10.0.0.7", "172.24.80.1"], "upgrade hosts: same subnet first, virtual last, link-local and duplicates dropped")
+    }
     check(CDPLANDiscovery.parsePresence([0x30, 0x30, 0, 4], from: "x") == nil, "garbage is ignored")
 
     var fa = FrameAssembler()

@@ -90,8 +90,14 @@ final class RFCOMMLink: NSObject, DropLink, IOBluetoothRFCOMMChannelDelegate, @u
     private var queue: DispatchQueue?
     private var onData: (([UInt8]) -> Void)?
     private var onClose: ((Error?) -> Void)?
-    private var outbox: [(bytes: [UInt8], done: ((Error?) -> Void)?)] = []
-    private var writing: UnsafeMutableRawPointer?
+    private var outbox: [(bytes: [UInt8], offset: Int, done: ((Error?) -> Void)?)] = []
+    /// Writes handed to IOBluetooth and not yet completed (they complete in order).
+    private var inflight: [(buf: UnsafeMutableRawPointer, done: ((Error?) -> Void)?)] = []
+    /// A chunk IOBluetooth had no room for; retried after the next completion.
+    private var stalled: (buf: UnsafeMutableRawPointer, length: Int, done: ((Error?) -> Void)?)?
+    /// Waiting for each MTU-sized write before starting the next left the
+    /// radio idle most of the time; keeping a few queued keeps it busy.
+    private static let window = 8
     private var closed = false
 
     private init(device: IOBluetoothDevice) {
@@ -165,36 +171,65 @@ final class RFCOMMLink: NSObject, DropLink, IOBluetoothRFCOMMChannelDelegate, @u
     func send(_ bytes: [UInt8], completion: @escaping (Error?) -> Void) {
         DispatchQueue.main.async { [self] in
             guard !closed else { completion(DropError.io("Bluetooth disconnected.")); return }
-            outbox.append((bytes, completion))
+            outbox.append((bytes, 0, completion))
             pumpWrites()
         }
     }
 
-    /// Writes one MTU-sized piece at a time; the next goes on completion.
+    /// Keeps up to `window` MTU-sized writes queued with IOBluetooth.
     private func pumpWrites() {
-        guard writing == nil, let channel, !outbox.isEmpty else { return }
+        guard let channel, !closed else { return }
+        if let s = stalled {
+            guard channel.writeAsync(s.buf, length: UInt16(s.length), refcon: nil) == kIOReturnSuccess else { return }
+            stalled = nil
+            inflight.append((s.buf, s.done))
+        }
         let mtu = max(64, Int(channel.getMTU()))
-        let n = min(mtu, outbox[0].bytes.count)
-        let buf = UnsafeMutableRawPointer.allocate(byteCount: max(n, 1), alignment: 1)
-        outbox[0].bytes.withUnsafeBytes { buf.copyMemory(from: $0.baseAddress!, byteCount: n) }
-        outbox[0].bytes.removeFirst(n)
-        writing = buf
-        let r = channel.writeAsync(buf, length: UInt16(n), refcon: nil)
-        if r != kIOReturnSuccess { finishWrite(error: DropError.io("Bluetooth write failed.")) }
+        while inflight.count < Self.window, !outbox.isEmpty {
+            let remaining = outbox[0].bytes.count - outbox[0].offset
+            if remaining <= 0 { let item = outbox.removeFirst(); deliver(item.done, nil); continue }
+            let n = min(mtu, remaining)
+            let buf = UnsafeMutableRawPointer.allocate(byteCount: n, alignment: 1)
+            let off = outbox[0].offset
+            outbox[0].bytes.withUnsafeBytes { buf.copyMemory(from: $0.baseAddress! + off, byteCount: n) }
+            outbox[0].offset += n
+            var done: ((Error?) -> Void)?
+            if outbox[0].offset >= outbox[0].bytes.count { done = outbox.removeFirst().done }
+            if channel.writeAsync(buf, length: UInt16(n), refcon: nil) == kIOReturnSuccess {
+                inflight.append((buf, done))
+            } else if !inflight.isEmpty {
+                stalled = (buf, n, done)      // queue full: try again when one completes
+                return
+            } else {
+                buf.deallocate()
+                fail(DropError.io("Bluetooth write failed."), extra: done)
+                return
+            }
+        }
     }
 
     func rfcommChannelWriteComplete(_ ch: IOBluetoothRFCOMMChannel!, refcon: UnsafeMutableRawPointer!, status: IOReturn) {
-        finishWrite(error: status == kIOReturnSuccess ? nil : DropError.io("Bluetooth write failed."))
+        guard !inflight.isEmpty else { return }
+        let w = inflight.removeFirst()
+        w.buf.deallocate()
+        guard status == kIOReturnSuccess else { fail(DropError.io("Bluetooth write failed."), extra: w.done); return }
+        deliver(w.done, nil)
+        pumpWrites()
     }
 
-    private func finishWrite(error: Error?) {
-        writing?.deallocate(); writing = nil
-        guard !outbox.isEmpty else { return }
-        if error != nil || outbox[0].bytes.isEmpty {
-            let item = outbox.removeFirst()
-            if let q = queue { q.async { item.done?(error) } } else { item.done?(error) }
-        }
-        if error == nil { pumpWrites() }
+    private func deliver(_ done: ((Error?) -> Void)?, _ error: Error?) {
+        guard let done else { return }
+        if let q = queue { q.async { done(error) } } else { done(error) }
+    }
+
+    /// Fails every pending write. Buffers already handed to IOBluetooth are
+    /// freed when their completion arrives (or when the channel closes).
+    private func fail(_ error: Error, extra: ((Error?) -> Void)?) {
+        deliver(extra, error)
+        if let s = stalled { s.buf.deallocate(); deliver(s.done, error); stalled = nil }
+        for i in inflight.indices { deliver(inflight[i].done, error); inflight[i].done = nil }
+        let pending = outbox; outbox.removeAll()
+        for item in pending { deliver(item.done, error) }
     }
 
     func close() { DispatchQueue.main.async { self.closeNow() } }
@@ -206,6 +241,12 @@ final class RFCOMMLink: NSObject, DropLink, IOBluetoothRFCOMMChannelDelegate, @u
         _ = device.closeConnection()
         for item in outbox { item.done?(DropError.cancelled) }
         outbox.removeAll()
+        for w in inflight { w.done?(DropError.cancelled) }
+        if let st = stalled { st.done?(DropError.cancelled) }
+        // The stack may still touch queued buffers briefly after close.
+        let bufs = inflight.map(\.buf) + (stalled.map { [$0.buf] } ?? [])
+        inflight.removeAll(); stalled = nil
+        if !bufs.isEmpty { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { bufs.forEach { $0.deallocate() } } }
     }
 }
 

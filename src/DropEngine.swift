@@ -112,6 +112,8 @@ struct RememberedDevice: Codable, Identifiable, Equatable {
     var lastMethod: DropMethod
     var lastUsed: Date
     var fingerprint: String?
+    /// Last network address the PC answered on; probed directly next time.
+    var lastIP: String?
 }
 
 struct DropHistoryItem: Codable, Identifiable, Equatable {
@@ -292,6 +294,10 @@ final class DropModel {
         upsert(name: f.name) { d in
             d.lanAddress = f.address; d.cdpType = f.type; d.seenOnLAN = Date()
         }
+        if let i = remembered.firstIndex(where: { $0.id == DropDevice.key(f.name) }), remembered[i].lastIP != f.address {
+            remembered[i].lastIP = f.address
+            lan.setKnownAddresses(remembered.compactMap(\.lastIP))
+        }
     }
 
     private func found(beacon f: CDPBeaconScanner.Found) {
@@ -471,10 +477,10 @@ final class DropModel {
             default: break
             }
         }
-        if method == .bluetooth { t.note = "Bluetooth only works slowly unless the PC can switch to Wi-Fi" }
+        if method == .bluetooth { t.note = "Slow over Bluetooth. For Wi-Fi speed, join the Mac's Wi-Fi and set it to Private on the PC" }
         try await sender.run()
         let fp = sender.peerCertificate.map(CDPIdentity.fingerprint)
-        remember(device, method: t.method, fingerprint: fp, peerName: sender.peerName)
+        remember(device, method: t.method, fingerprint: fp, peerName: sender.peerName, ip: sender.peerNetworkHost)
     }
 
     private func runPush(_ t: DropTransfer, files: [DropSendFile]) async throws {
@@ -589,7 +595,7 @@ final class DropModel {
         IslandModel.shared.showPeek(.drop, seconds: 3.6)
     }
 
-    private func remember(_ d: DropDevice, method: DropMethod, fingerprint: String?, peerName: String?) {
+    private func remember(_ d: DropDevice, method: DropMethod, fingerprint: String?, peerName: String?, ip: String? = nil) {
         Task { @MainActor in
             var note: String?
             if let i = self.remembered.firstIndex(where: { $0.id == d.id }) {
@@ -597,9 +603,11 @@ final class DropModel {
                 self.remembered[i].lastUsed = Date(); self.remembered[i].lastMethod = method
                 if let fingerprint { self.remembered[i].fingerprint = fingerprint }
                 if let t = d.cdpType { self.remembered[i].cdpType = t }
+                if let ip = ip ?? d.lanAddress { self.remembered[i].lastIP = ip }
             } else {
-                self.remembered.insert(RememberedDevice(id: d.id, name: d.name, cdpType: d.cdpType, lastMethod: method, lastUsed: Date(), fingerprint: fingerprint), at: 0)
+                self.remembered.insert(RememberedDevice(id: d.id, name: d.name, cdpType: d.cdpType, lastMethod: method, lastUsed: Date(), fingerprint: fingerprint, lastIP: ip ?? d.lanAddress), at: 0)
             }
+            self.lan.setKnownAddresses(self.remembered.compactMap(\.lastIP))
             if let note, let i = self.history.firstIndex(where: { $0.device == d.name }) { self.history[i].detail = note }
             self.save()
         }
@@ -714,6 +722,7 @@ final class DropModel {
     private func load() {
         guard let data = try? Data(contentsOf: DropModel.storeURL), let s = try? JSONDecoder().decode(Store.self, from: data) else { return }
         history = s.history; remembered = s.remembered
+        lan.setKnownAddresses(remembered.compactMap(\.lastIP))
     }
 
     private func save() {
