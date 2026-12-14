@@ -121,6 +121,7 @@ updater with an Ed25519 key (`scripts/sign_update.swift`); its public half is in
 2. `./scripts/test.sh && ./scripts/build.sh` (makes `Veylit.dmg` and `Veylit.dmg.sig`).
 3. `gh release create vX.Y.Z Veylit.dmg Veylit.dmg.sig --title "…" --notes "…"`. Existing installs pick it up within a day.
 4. In [code-savan/homebrew-tap](https://github.com/code-savan/homebrew-tap), update `version` and `sha256` (`shasum -a 256 Veylit.dmg`) in `Casks/veylit.rb`.
+5. `python3 scripts/site-seo.py` stamps the new version into the site and rebuilds `site/sitemap.xml` (run it after any change in `site/` too).
 
 ### Source map
 
