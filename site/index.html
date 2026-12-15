@@ -327,6 +327,19 @@ footer .badges-label { width: 100%; font-size: 12px; letter-spacing: .08em; text
   .drop { grid-template-columns: 1fr; padding: 40px 24px; border-radius: 28px; }
   .oss { grid-template-columns: 1fr; }
 }
+/* "Veylit is a Mac app" note, shown instead of the download on other devices */
+.macnote { width: min(400px, calc(100vw - 32px)); margin: auto; padding: 30px 26px 24px; border: 1px solid var(--line); border-radius: 26px;
+  background: var(--card); color: var(--ink); box-shadow: var(--shadow); text-align: center; }
+.macnote::backdrop { background: rgba(11,11,13,.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.macnote[open] { animation: macnote-in .22s cubic-bezier(.2,.9,.3,1.15); }
+@keyframes macnote-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+.macnote img { display: block; width: 64px; height: 64px; margin: 0 auto; }
+.macnote h2 { margin: 16px 0 0; font-size: 24px; line-height: 1.15; letter-spacing: -.025em; font-weight: 750; }
+.macnote p { margin: 10px 0 0; color: var(--sub); font-size: 16px; line-height: 1.45; }
+.macnote .acts { margin-top: 22px; display: flex; flex-direction: column; gap: 8px; }
+.macnote .btn { width: 100%; justify-content: center; height: 48px; border: 0; font: inherit; font-weight: 650; cursor: pointer; }
+.macnote .btn.ghost { background: var(--chip); color: var(--ink); box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .macnote[open] { animation: none; } }
 @media (max-width: 560px) {
   .sound { right: 14px; bottom: 14px; height: 34px; font-size: 13px; padding: 0 12px 0 10px; }
   body { font-size: 16px; }
@@ -520,6 +533,16 @@ footer .badges-label { width: 100%; font-size: 12px; letter-spacing: .08em; text
   </div>
 </footer>
 
+<dialog class="macnote" id="macnote" aria-labelledby="macnote-h">
+  <img src="media/icon-256.png" alt="" width="64" height="64">
+  <h2 id="macnote-h">Veylit is a Mac app.</h2>
+  <p>It won’t install on <span id="macnote-dev">this device</span>. Open this page on your Mac to download it.</p>
+  <div class="acts">
+    <button class="btn" type="button" id="macnote-copy">Copy the link</button>
+    <button class="btn ghost" type="button" id="macnote-close">Close</button>
+  </div>
+</dialog>
+
 <script>
 // Anonymous click counts (download, Homebrew copy, support), sent to TelemetryDeck
 // with a random per-visit ID. No cookies, nothing personal.
@@ -537,9 +560,60 @@ var track = (function () {
     }).catch(function () {});
   };
 })();
-document.querySelectorAll("[data-download]").forEach(function (a) {
-  a.addEventListener("click", function () { track("Website.downloadClicked", a.getAttribute("data-download")); });
+// Veylit only runs on a Mac. On a phone, tablet, Windows, Chromebook or Linux a
+// click opens a short note instead of downloading a DMG that can't be used.
+// A device we can't recognise still gets the download.
+var notMac = (function () {
+  var ua = navigator.userAgent || "";
+  var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  if (/iPhone|iPod/.test(ua)) return "an iPhone";
+  if (/iPad/.test(ua) || (/Mac/.test(plat) && navigator.maxTouchPoints > 1)) return "an iPad";
+  if (/Android/i.test(ua)) return "Android";
+  if (/Win/.test(plat) || /Windows/.test(ua)) return "Windows";
+  if (/CrOS/.test(ua)) return "a Chromebook";
+  if (/Linux/i.test(plat) || /Linux/.test(ua)) return "Linux";
+  return "";
+})();
+var note = document.getElementById("macnote"), copyBtn = document.getElementById("macnote-copy");
+var isPhone = /iPhone|iPod|iPad|Android/.test(notMac);
+document.querySelectorAll('[data-download], a[href$="Veylit.dmg"]').forEach(function (a) {
+  a.addEventListener("click", function (e) {
+    var where = a.getAttribute("data-download") || "";
+    if (!notMac || !note || !note.showModal) { track("Website.downloadClicked", where); return; }
+    e.preventDefault();
+    track("Website.downloadNotMac", where);
+    document.getElementById("macnote-dev").textContent = notMac;
+    copyBtn.textContent = "Copy the link";
+    note.showModal();
+  });
 });
+if (note) {
+  var pageUrl = location.origin + location.pathname;
+  document.getElementById("macnote-close").addEventListener("click", function () { note.close(); });
+  // A click on the dimmed area around the card closes it
+  note.addEventListener("click", function (e) {
+    var r = note.getBoundingClientRect();
+    if (e.target === note && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) note.close();
+  });
+  copyBtn.addEventListener("click", function () {
+    if (isPhone && navigator.share) {
+      navigator.share({ title: "Veylit for Mac", url: pageUrl }).catch(function () {});
+      return;
+    }
+    var done = function () {
+      copyBtn.textContent = "Copied";
+      clearTimeout(copyBtn._t);
+      copyBtn._t = setTimeout(function () { copyBtn.textContent = "Copy the link"; }, 1800);
+    };
+    var t = document.createElement("textarea"); t.value = pageUrl; t.setAttribute("readonly", "");
+    t.style.position = "fixed"; t.style.top = "0"; t.style.opacity = "0";
+    note.appendChild(t); t.select();
+    var ok = false; try { ok = document.execCommand("copy"); } catch (err) {}
+    t.remove();
+    if (ok) done();
+    else if (navigator.clipboard) navigator.clipboard.writeText(pageUrl).then(done).catch(function () {});
+  });
+}
 document.querySelectorAll('a[href*="selar.com/showlove"]').forEach(function (a) {
   a.addEventListener("click", function () { track("Website.supportClicked"); });
 });
