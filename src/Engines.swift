@@ -28,6 +28,8 @@ final class MediaEngine: @unchecked Sendable {
     private var buffer = Data()
     private var payload: [String: Any] = [:]
     private var lastArtworkHash = 0
+    private var lastLook = ""
+    private var artIsIcon = false
     private var cachedArtwork: NSImage?
     private var cachedAccent: NSColor?
     private var iconCache: [String: (String, NSImage?)] = [:]
@@ -129,7 +131,7 @@ final class MediaEngine: @unchecked Sendable {
 
         if let b64 = d["artworkData"] as? String, !b64.isEmpty {
             let hash = b64.hashValue
-            if hash != lastArtworkHash, let data = Data(base64Encoded: b64), let image = NSImage(data: data) {
+            if hash != lastArtworkHash, let data = Data(base64Encoded: b64), let image = NSImage.shrunk(data) ?? NSImage(data: data) {
                 lastArtworkHash = hash; cachedArtwork = image; cachedAccent = image.islandAccent()
             }
         } else if d["artworkData"] == nil && !active {
@@ -137,6 +139,9 @@ final class MediaEngine: @unchecked Sendable {
         }
         let artwork = cachedArtwork, accent = cachedAccent
         let (appName, appIcon) = bundleID.isEmpty ? ("Media", nil) : appInfo(bundleID)
+        let look = "\(lastArtworkHash)|\(bundleID)"
+        if look != lastLook { lastLook = look; artIsIcon = cachedArtwork.map { art in appIcon.map(art.looksLike) ?? false } ?? false }
+        let isIcon = artIsIcon
         let key = bundleID + "|" + title + "|" + artist
 
         Task { @MainActor in
@@ -149,6 +154,7 @@ final class MediaEngine: @unchecked Sendable {
             if m.album != album { m.album = album }
             if m.bundleID != bundleID { m.bundleID = bundleID; m.appName = appName; m.appIcon = appIcon }
             if m.artwork !== artwork { m.artwork = artwork }
+            if m.artworkIsIcon != isIcon { m.artworkIsIcon = isIcon }
             if let accent, accent != m.accentNS { m.accentNS = accent; m.accent = Color(nsColor: accent) }
             if m.canSkip != canSkip { m.canSkip = canSkip }
             if m.supportsSkip15 != skip15 { m.supportsSkip15 = skip15 }
@@ -282,9 +288,9 @@ final class SystemMonitor {
         }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: .systemDefined, handler: handler) { keyMonitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: .systemDefined, handler: { e in handler(e); return e }) { keyMonitors.append(m) }
-        // There is no brightness notification on macOS; a cheap read at 4 Hz is
-        // the lightest reliable option. It writes only when the value changes.
-        let t = Timer(timeInterval: 0.25, repeats: true) { _ in Task { @MainActor in SystemMonitor.shared.brightnessTick() } }
+        // There is no brightness notification on macOS; the keys trigger
+        // their own reads, so this slow one only keeps the number fresh. It writes only when the value changes.
+        let t = Timer(timeInterval: 2, repeats: true) { _ in Task { @MainActor in SystemMonitor.shared.brightnessTick() } }
         t.tolerance = 0.1
         RunLoop.main.add(t, forMode: .common)
         brightnessTimer = t
@@ -296,8 +302,13 @@ final class SystemMonitor {
         let model = SystemModel.shared
         let wasPlugged = model.plugged
         readBattery()
-        if settled, P.hudBattery, wasPlugged != model.plugged {
-            IslandModel.shared.showHUD(.battery, value: Double(model.batteryLevel) / 100, charging: model.plugged, seconds: 2.4)
+        if settled, wasPlugged != model.plugged {
+            let plugged = model.plugged
+            LivingLight.shared.powerChanged(plugged: plugged) {
+                // Skip it if the charger has already moved again.
+                guard P.hudBattery, model.plugged == plugged else { return }
+                IslandModel.shared.showHUD(.battery, value: Double(model.batteryLevel) / 100, charging: plugged, seconds: 2.4)
+            }
         }
     }
 
@@ -348,7 +359,7 @@ final class SystemMonitor {
     fileprivate func brightnessKeyPressed() {
         lastBrightnessKey = Date()
         // The level changes a moment after the key; read it a few times so the bar follows.
-        for delay in [0.05, 0.15, 0.3] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { SystemMonitor.shared.brightnessTick() } }
+        for delay in [0.02, 0.08, 0.2, 0.4] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { SystemMonitor.shared.brightnessTick() } }
     }
 
     func brightnessTick() {

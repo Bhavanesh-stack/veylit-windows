@@ -18,6 +18,7 @@ enum P {
     static var hudBattery: Bool { bool("hudBattery", true) }
     static var gestures: Bool { bool("gestures", true) }
     static var showCalendar: Bool { bool("showCalendar", true) }
+    static var idleMeeting: Bool { bool("idleMeeting", true) }
     static var trackPeek: Bool { bool("trackPeek", true) }
     static var idleClock: Bool { bool("idleClock", false) }
     static var launchAtLogin: Bool { bool("launchAtLogin", false) }
@@ -63,10 +64,19 @@ enum IslandStyle: String, CaseIterable, Identifiable {
 }
 
 enum IslandTab: String, CaseIterable, Identifiable {
-    case media, today, focus, shelf, drop, note, devices
+    case media, today, focus, shelf, drop, recent, devices, help
     var id: String { rawValue }
-    /// Tabs shown in the tab bar. Devices opens from the battery button.
-    static var bar: [IslandTab] { P.drop ? [.media, .today, .focus, .shelf, .drop, .note] : [.media, .today, .focus, .shelf, .note] }
+    /// Tabs shown in the tab bar. Devices opens from the battery button, help from the ?.
+    static var bar: [IslandTab] {
+        allCases.filter {
+            switch $0 {
+            case .drop: return P.drop
+            case .recent: return P.undo
+            case .devices, .help: return false
+            default: return true
+            }
+        }
+    }
     var title: String {
         switch self {
         case .media: return "Now Playing"
@@ -74,8 +84,9 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .focus: return "Focus"
         case .shelf: return "Shelf"
         case .drop: return "Drop"
-        case .note: return "Note"
+        case .recent: return "Undo"
         case .devices: return "Devices"
+        case .help: return "Shortcuts"
         }
     }
     var symbol: String {
@@ -85,8 +96,9 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .focus: return "timer"
         case .shelf: return "tray.full.fill"
         case .drop: return "paperplane.fill"
-        case .note: return "square.and.pencil"
+        case .recent: return "arrow.uturn.backward"
         case .devices: return "headphones"
+        case .help: return "questionmark"
         }
     }
 }
@@ -94,7 +106,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
 enum IslandMode: Equatable { case compact, peek, expanded }
 enum HUDKind: Equatable { case volume, brightness, battery }
 enum PeekKind: Equatable { case track, shelf, device, privacy, activity, drop }
-enum CompactKind: Equatable { case idle, privacy, alarm, hud, drop, activity, timer, media, task, shelf }
+enum CompactKind: Equatable { case idle, privacy, alarm, hud, drop, activity, timer, media, meeting, task, shelf }
 enum DragZone: Equatable { case shelf, drop }
 
 struct IslandGeometry: Equatable {
@@ -114,7 +126,8 @@ enum Space {
     static let l: CGFloat = 16
     static let xl: CGFloat = 20
     static let card: CGFloat = 20       // horizontal inset of expanded content
-    static let expandedWidth: CGFloat = 480
+    static let cardTop: CGFloat = 10    // gap between the tab bar and the card
+    static let expandedWidth: CGFloat = 500
 }
 
 @MainActor @Observable
@@ -161,6 +174,7 @@ final class IslandModel {
         if LiveCenter.shared.activities.first != nil { return .activity }
         if a.hasTimer { return .timer }
         if MediaModel.shared.active && MediaModel.shared.playing { return .media }
+        if P.idleMeeting && CalendarModel.shared.minutesAway != nil { return .meeting }
         if a.taskPinned && !a.task.isEmpty { return .task }
         if !a.files.isEmpty { return .shelf }
         return .idle
@@ -171,6 +185,7 @@ final class IslandModel {
         case .idle: return 0
         case .privacy: return geometry.hasNotch ? 30 : 0
         case .media, .shelf: return 36
+        case .meeting: return 52
         case .alarm: return 42
         case .hud: return 60
         case .timer, .drop: return 58
@@ -181,15 +196,16 @@ final class IslandModel {
 
     var expandedContentHeight: CGFloat {
         if dropTargeted && P.drop { return 104 }
-        if Activities.shared.privacy && [.note, .today].contains(tab) { return 92 }
+        if Activities.shared.privacy && [.today, .recent].contains(tab) { return 92 }
         switch tab {
-        case .media: return MediaModel.shared.active ? 138 : 80
+        case .media: return MediaModel.shared.active ? 138 : 72
         case .today: return TodayLayout.height
         case .focus: return Activities.shared.hasTimer ? 104 : 88
-        case .shelf: return Activities.shared.files.isEmpty ? 96 : 128
+        case .shelf: return Activities.shared.files.isEmpty ? 100 : 128
         case .drop: return DropModel.shared.cardHeight
-        case .note: return 128
+        case .recent: return RecentCard.height
         case .devices: return DevicesModel.shared.cardHeight
+        case .help: return Help.height
         }
     }
 
@@ -213,7 +229,7 @@ final class IslandModel {
             return CGSize(width: max(g.baseWidth + 160, 372) + f * 2, height: top + 60)
         case .expanded:
             let top: CGFloat = style == .floating ? 44 : (headerInBar ? max(g.barHeight, 36) : g.barHeight + 36)
-            return CGSize(width: Space.expandedWidth + f * 2, height: top + 6 + expandedContentHeight + Space.l + 2)
+            return CGSize(width: Space.expandedWidth + f * 2, height: top + Space.cardTop + expandedContentHeight + (Tips.shared.current == nil ? 0 : Tips.height) + Space.l + 2)
         }
     }
 
@@ -232,7 +248,7 @@ final class IslandModel {
         if Activities.shared.hasTimer && !MediaModel.shared.playing { return .focus }
         if MediaModel.shared.playing { return .media }
         if Activities.shared.hasTimer { return .focus }
-        return tab == .devices ? .media : tab
+        return tab == .devices || tab == .help ? .media : tab
     }
 
     // MARK: transient states
@@ -289,6 +305,8 @@ final class MediaModel {
     var appName = "Media"
     var appIcon: NSImage?
     var artwork: NSImage?
+    /// Browsers often send their own logo when a page has no picture.
+    var artworkIsIcon = false
     var accent = Color.white
     var accentNS = NSColor.white
     var duration: Double = 0
@@ -368,4 +386,15 @@ final class CalendarModel {
     var connected = false
     var denied = false
     var status = "Connect Calendar to see what's next."
+    /// Minutes until the next meeting, once it's within half an hour. 0 means it's starting.
+    private(set) var minutesAway: Int?
+
+    static func minutesAway(_ start: Date?, now: Date = Date()) -> Int? {
+        guard let s = start?.timeIntervalSince(now), s > -120, s <= 1800 else { return nil }
+        return max(0, Int((s / 60).rounded(.up)))
+    }
+    func tick() {
+        let m = Self.minutesAway(start)
+        if m != minutesAway { withAnimation(Motion.pick(Motion.morph)) { minutesAway = m } }
+    }
 }

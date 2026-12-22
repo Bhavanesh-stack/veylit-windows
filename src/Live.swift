@@ -22,6 +22,7 @@ struct LiveNotice: Identifiable, Equatable {
         case "battery": return "battery.25percent"
         case "notification": return "app.badge.fill"
         case "clipboard": return "doc.on.clipboard.fill"
+        case "undo": return "clock.arrow.circlepath"
         default: return "bell.fill"
         }
     }
@@ -180,6 +181,7 @@ final class LiveCenter: NSObject, UNUserNotificationCenterDelegate {
     /// Called once a second by the app clock.
     func tick() {
         let now = Date()
+        CalendarModel.shared.tick()
         if let date = alarmDate, date <= now {
             alarmDate = nil; P.set(nil, "alarmDate"); alarmRinging = true; lastSound = now
             post(title: "Alarm", detail: "Snooze for five minutes or stop it.", kind: "alarm", notify: false)
@@ -196,7 +198,7 @@ final class LiveCenter: NSObject, UNUserNotificationCenterDelegate {
         }
         let sys = SystemModel.shared
         let low = sys.hasBattery && sys.batteryLevel <= 20 && !sys.plugged
-        if low && !lastBatteryLow { post(title: "Battery at \(sys.batteryLevel)%", detail: "Connect power when it suits you.", kind: "battery") }
+        if low && !lastBatteryLow { LivingLight.shared.moment(warm: true); post(title: "Battery at \(sys.batteryLevel)%", detail: "Connect power when it suits you.", kind: "battery") }
         lastBatteryLow = low
         if now.timeIntervalSince(lastPermissionRefresh) > 60 { lastPermissionRefresh = now; refreshPermission(); expireActivities() }
     }

@@ -8,18 +8,19 @@
 //  • Reduce Motion swaps springs for short cross-fades.
 
 import AppKit
+import ImageIO
 import SwiftUI
 
 enum Motion {
     /// The island growing into a card. Slight overshoot, like Dynamic Island.
-    static let grow = Animation.spring(response: 0.44, dampingFraction: 0.78)
+    static let grow = Animation.spring(response: 0.36, dampingFraction: 0.8)
     /// The island settling back. No overshoot — things at rest should be calm.
-    static let shrink = Animation.spring(response: 0.36, dampingFraction: 0.94)
+    static let shrink = Animation.spring(response: 0.3, dampingFraction: 0.94)
     /// Size changes while compact (a new live activity arriving).
-    static let morph = Animation.spring(response: 0.4, dampingFraction: 0.84)
+    static let morph = Animation.spring(response: 0.32, dampingFraction: 0.86)
     /// Small UI responses: tabs, toggles, hover.
-    static let snappy = Animation.spring(response: 0.24, dampingFraction: 0.86)
-    static let smooth = Animation.spring(response: 0.32, dampingFraction: 1)
+    static let snappy = Animation.spring(response: 0.22, dampingFraction: 0.86)
+    static let smooth = Animation.spring(response: 0.28, dampingFraction: 1)
 
     static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     static func pick(_ animation: Animation) -> Animation { reduceMotion ? .easeInOut(duration: 0.18) : animation }
@@ -27,13 +28,15 @@ enum Motion {
 
 enum Ink {
     static let primary = Color.white
-    static let secondary = Color.white.opacity(0.62)
-    static let tertiary = Color.white.opacity(0.4)
-    static let quaternary = Color.white.opacity(0.22)
+    static let secondary = Color.white.opacity(0.68)
+    static let tertiary = Color.white.opacity(0.5)
+    static let quaternary = Color.white.opacity(0.3)
     static let fill = Color.white.opacity(0.08)
     static let fillHover = Color.white.opacity(0.13)
     static let fillPressed = Color.white.opacity(0.2)
     static let hairline = Color.white.opacity(0.08)
+    static let well = Color.white.opacity(0.07)
+    static let selected = Color.white.opacity(0.17)
     static let focus = Color(red: 0.36, green: 0.86, blue: 0.62)
     static let alarm = Color(red: 1.0, green: 0.62, blue: 0.24)
 }
@@ -161,10 +164,10 @@ extension AnyTransition {
     /// Content "materialises" — blur, fade and a touch of scale together.
     static var materialize: AnyTransition {
         .asymmetric(
-            insertion: .modifier(active: BlurOpacity(radius: 6, opacity: 0, scale: 0.94), identity: BlurOpacity(radius: 0, opacity: 1, scale: 1))
-                .animation(.spring(response: 0.36, dampingFraction: 0.9).delay(0.05)),
+            insertion: .modifier(active: BlurOpacity(radius: 5, opacity: 0, scale: 0.96), identity: BlurOpacity(radius: 0, opacity: 1, scale: 1))
+                .animation(.spring(response: 0.28, dampingFraction: 0.92)),
             removal: .modifier(active: BlurOpacity(radius: 4, opacity: 0, scale: 0.97), identity: BlurOpacity(radius: 0, opacity: 1, scale: 1))
-                .animation(.easeOut(duration: 0.12)))
+                .animation(.easeOut(duration: 0.09)))
     }
 }
 
@@ -191,7 +194,7 @@ private struct IconButtonBody: View {
             .frame(width: size, height: size)
             .background(Circle().fill(configuration.isPressed ? Ink.fillPressed : (hover ? Ink.fillHover : (filled ? Ink.fill : .clear))))
             .contentShape(Circle())
-            .scaleEffect(configuration.isPressed ? 0.88 : 1)
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .opacity(enabled ? 1 : 0.3)
             .animation(Motion.snappy, value: configuration.isPressed)
             .animation(.easeOut(duration: 0.14), value: hover)
@@ -201,32 +204,44 @@ private struct IconButtonBody: View {
 
 /// Text capsule ("chip") button.
 struct ChipButtonStyle: ButtonStyle {
-    var prominent = false
-    var tint: Color = .white
+    enum Look { case plain, tinted, prominent }
+    var look: Look
+    init(prominent: Bool = false, tint: Color = .white) { look = prominent ? .prominent : .plain; self.tint = tint }
+    /// Coloured text on a hint of the same colour: useful, but not shouting.
+    init(tinted: Color) { look = .tinted; tint = tinted }
+    var tint: Color
     func makeBody(configuration: Configuration) -> some View {
-        ChipBody(configuration: configuration, prominent: prominent, tint: tint)
+        ChipBody(configuration: configuration, look: look, tint: tint)
     }
 }
 
 private struct ChipBody: View {
     let configuration: ButtonStyleConfiguration
-    let prominent: Bool
+    let look: ChipButtonStyle.Look
     let tint: Color
     @State private var hover = false
     @Environment(\.isEnabled) private var enabled
     var body: some View {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(prominent ? Color.black : Ink.primary)
+            .foregroundStyle(look == .prominent ? Color.black : (look == .tinted ? tint : Ink.primary))
             .padding(.horizontal, 12)
             .frame(height: 26)
-            .background(Capsule().fill(prominent ? tint.opacity(configuration.isPressed ? 0.75 : (hover ? 0.92 : 1)) : (configuration.isPressed ? Ink.fillPressed : (hover ? Ink.fillHover : Ink.fill))))
+            .background(Capsule().fill(fill))
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(enabled ? 1 : 0.35)
             .animation(Motion.snappy, value: configuration.isPressed)
             .animation(.easeOut(duration: 0.14), value: hover)
             .onHover { hover = $0 && enabled }
+    }
+    private var fill: Color {
+        let down = configuration.isPressed
+        switch look {
+        case .prominent: return tint.opacity(down ? 0.75 : (hover ? 0.9 : 1))
+        case .tinted: return tint.opacity(down ? 0.34 : (hover ? 0.26 : 0.18))
+        case .plain: return down ? Ink.fillPressed : (hover ? Ink.fillHover : Ink.fill)
+        }
     }
 }
 
@@ -406,6 +421,32 @@ struct VeylitGlyph: View {
 
 extension NSImage {
     /// Average colour of an image, lifted so it stays legible on black.
+    /// Decodes a picture once, off the main thread, at the largest size Veylit ever draws it.
+    static func shrunk(_ data: Data, to pixels: Int = 640) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                         kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: pixels] as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
+
+    /// True when two pictures are nearly the same in the middle, corners ignored.
+    func looksLike(_ other: NSImage) -> Bool {
+        func dots(_ image: NSImage) -> [UInt8]? {
+            var px = [UInt8](repeating: 0, count: 16 * 16 * 4)
+            guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            let ok = px.withUnsafeMutableBytes { b -> Bool in
+                guard let c = CGContext(data: b.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                c.interpolationQuality = .high; c.draw(cg, in: CGRect(x: 0, y: 0, width: 16, height: 16)); return true
+            }
+            return ok ? px : nil
+        }
+        guard let a = dots(self), let b = dots(other) else { return false }
+        var sum = 0
+        for y in 4..<12 { for x in 4..<12 { for c in 0..<3 { let i = (y * 16 + x) * 4 + c; sum += abs(Int(a[i]) - Int(b[i])) } } }
+        return Double(sum) / (64 * 3) < 34
+    }
+
     func islandAccent() -> NSColor? {
         guard let tiff = tiffRepresentation, let input = CIImage(data: tiff),
               let filter = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: input, kCIInputExtentKey: CIVector(cgRect: input.extent)]),

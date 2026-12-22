@@ -117,12 +117,13 @@ final class LockCards {
             if panel.frame != target { panel.setFrame(target, display: true) }
         }
         if shown { return }
-        guard let backend, backend.show(panel) else {
-            panel.orderOut(nil); failed = true
+        backend?.show(panel)
+        panel.orderFrontRegardless()
+        guard let backend, backend.holds(panel) else {
+            backend?.hide(); panel.orderOut(nil); failed = true
             setStatus("This macOS version doesn't allow it. Everything else still works.")
             return
         }
-        panel.orderFrontRegardless()
         shown = true
         Ticker.shared.acquire("lock")
         setStatus("On. It appears when your Mac is locked.")
@@ -135,14 +136,18 @@ private final class LockSpace {
     typealias Connection = @convention(c) () -> Int32
     typealias Create = @convention(c) (Int32, Int32, Int32) -> Int32
     typealias Level = @convention(c) (Int32, Int32, Int32) -> Int32
-    typealias Spaces = @convention(c) (Int32, CFArray) -> Int32
-    typealias Move = @convention(c) (Int32, Int32, CFArray, Int32) -> Int32
+    // These three answer nothing. Since macOS 27 what looks like their result is noise
+    // (it used to happen to be 0), so success is judged by where the card ends up.
+    typealias Spaces = @convention(c) (Int32, CFArray) -> Void
+    typealias Move = @convention(c) (Int32, Int32, CFArray, Int32) -> Void
+    typealias Where = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
     private let handle: UnsafeMutableRawPointer
     private let connection: Int32
     private let space: Int32
     private let showSpaces: Spaces
     private let hideSpaces: Spaces
     private let move: Move
+    private let spacesOf: Where?
     private var visible = false
 
     init?() {
@@ -155,15 +160,23 @@ private final class LockSpace {
         showSpaces = unsafeBitCast(show, to: Spaces.self)
         hideSpaces = unsafeBitCast(hide, to: Spaces.self)
         move = unsafeBitCast(m, to: Move.self)
+        spacesOf = dlsym(h, "SLSCopySpacesForWindows").map { unsafeBitCast($0, to: Where.self) }
         guard space > 0, unsafeBitCast(l, to: Level.self)(connection, space, 400) == 0 else { dlclose(h); return nil }
     }
 
-    func show(_ panel: NSPanel) -> Bool {
-        guard showSpaces(connection, [space] as CFArray) == 0, move(connection, space, [panel.windowNumber] as CFArray, 7) == 0 else { return false }
-        visible = true; return true
+    func show(_ panel: NSPanel) {
+        showSpaces(connection, [space] as CFArray)
+        move(connection, space, [panel.windowNumber] as CFArray, 7)
+        visible = true
     }
 
-    func hide() { if visible { _ = hideSpaces(connection, [space] as CFArray); visible = false } }
+    /// The card has left the ordinary desktops, so it is in the space above the lock screen.
+    func holds(_ panel: NSPanel) -> Bool {
+        guard let spacesOf else { return true }
+        return (spacesOf(connection, 7, [panel.windowNumber] as CFArray)?.takeRetainedValue() as? [Int] ?? []).isEmpty
+    }
+
+    func hide() { if visible { hideSpaces(connection, [space] as CFArray); visible = false } }
 }
 
 // MARK: - Card

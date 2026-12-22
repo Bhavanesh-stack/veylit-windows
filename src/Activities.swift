@@ -11,6 +11,7 @@ import Observation
 final class Activities: NSObject, QLPreviewPanelDataSource {
     static let shared = Activities()
 
+    /// The words of the note you last wrote. Its first line can sit in the notch as today's task.
     var note = UserDefaults.standard.string(forKey: "quickNote") ?? "" {
         didSet { UserDefaults.standard.set(note, forKey: "quickNote") }
     }
@@ -30,7 +31,7 @@ final class Activities: NSObject, QLPreviewPanelDataSource {
     var files: [URL] = []
     var shelfMessage = ""
     var completed = false
-    var privacy = false
+    var privacy = false { didSet { if privacy && !oldValue { NoteWindow.shared.hide() } } }
     var awake = false { didSet { updateAssertion() } }
 
     @ObservationIgnored private var assertion: IOPMAssertionID = 0
@@ -149,8 +150,7 @@ struct CaptureVeylitNote: AppIntent {
     static var openAppWhenRun = true
     @Parameter(title: "Text") var text: String
     @MainActor func perform() async throws -> some IntentResult {
-        Activities.shared.note += (Activities.shared.note.isEmpty ? "" : "\n") + text
-        IslandController.shared?.open(.note); return .result()
+        NotesModel.shared.add(text); return .result()
     }
 }
 struct VeylitShortcuts: AppShortcutsProvider {

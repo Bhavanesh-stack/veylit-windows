@@ -54,7 +54,7 @@ final class TCPLink: DropLink, @unchecked Sendable {
                 case .ready: finish(.success(()))
                 case .failed(let e): finish(.failure(DropError.unreachable("Couldn't reach \(host) (\(e.localizedDescription)).")))
                 case .waiting(let e):
-                    if case .posix(let code) = e, code == .ECONNREFUSED { link.connection.cancel(); finish(.failure(DropError.unreachable("\(host) refused the connection. Is Nearby sharing turned on?"))) }
+                    if case .posix(let code) = e, code == .ECONNREFUSED { link.connection.cancel(); finish(.failure(DropError.refused("The PC refused the connection. Is Nearby sharing turned on?"))) }
                 case .cancelled: finish(.failure(DropError.cancelled))
                 default: break
                 }
@@ -820,6 +820,29 @@ final class NearShareSender: @unchecked Sendable {
     private let onEvent: (Event) -> Void
     private let maxBlob = 16 << 20
 
+    /// Experimental: sends the next pieces before the PC asks for them, so it
+    /// isn't left waiting for a round trip each time. Windows may not accept
+    /// pieces it didn't ask for. If it ignores them, they're sent again as usual.
+    var sendAhead = 0
+    private(set) var aheadWorked: Bool?
+    private struct Piece: Hashable { let id: UInt64, pos: UInt64, size: UInt64 }
+    private var early: [Piece: UInt32] = [:]
+    private var owed: [(Piece, UInt32)] = []
+    private var lastRequest: (piece: Piece, messageID: UInt32)?
+    private var requests = 0
+
+    /// How the PC asks for data, to tell what limits the speed.
+    private var gaps: [Double] = []
+    private var repliedAt: DispatchTime?
+    var pace: String? {
+        session.q.sync {
+            guard let size = lastRequest?.piece.size, gaps.count > 2 else { return nil }
+            let mid = gaps.sorted()[gaps.count / 2] * 1000
+            return "\(max(size, largest) / 1024) KB pieces, \(String(format: "%.1f", mid)) ms apart" + (sendAhead > 0 || aheadWorked != nil ? aheadWorked == true ? ", sent ahead" : ", couldn't send ahead" : "")
+        }
+    }
+    private var largest: UInt64 = 0
+
     init(link: DropLink, identity: CDPIdentity, files: [DropSendFile], onEvent: @escaping (Event) -> Void) {
         session = CDPClientSession(link: link, identity: identity)
         self.files = files
@@ -927,6 +950,7 @@ final class NearShareSender: @unchecked Sendable {
             case 3: try serve(set, messageID: messageID)
             case 2:
                 finished = true
+                if sendAhead > 0, aheadWorked == nil { aheadWorked = true }
                 onEvent(.finished)
                 finish?.resume(); finish = nil
             case 5:
@@ -945,15 +969,57 @@ final class NearShareSender: @unchecked Sendable {
         let file = files[Int(id)]
         guard size <= UInt64(maxBlob), pos <= file.size, size <= file.size - pos else { throw DropError.security("request outside the file") }
         if !started { started = true; onEvent(.accepted) }
-        let count = Int(size)
-        let body = try NearShareSender.dataResponse(contentID: UInt32(id), position: pos, count: count) { buffer in
-            try file.read(at: pos, count: count, into: buffer)
+        let now = DispatchTime.now()
+        if let repliedAt, gaps.count < 4096 { gaps.append(Double(now.uptimeNanoseconds - repliedAt.uptimeNanoseconds) / 1e9) }
+        requests += 1; largest = max(largest, size)
+        let piece = Piece(id: id, pos: pos, size: size)
+        if early.removeValue(forKey: piece) == messageID {
+            // Already on its way. If the PC goes quiet, it threw that away.
+            owed.append((piece, messageID)); if owed.count > 32 { owed.removeFirst() }
+            let seen = requests
+            session.q.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.resendIfIgnored(seen) }
+        } else {
+            if !early.isEmpty { stopSendingAhead() }   // it asked for something else
+            owed.removeAll()
+            try reply(piece, messageID)
+        }
+        if sendAhead > 0, let last = lastRequest { try guess(after: piece, messageID, step: messageID &- last.messageID) }
+        lastRequest = (piece, messageID)
+        repliedAt = .now()
+        sent += size
+        onEvent(.progress(sent))
+    }
+
+    private func reply(_ p: Piece, _ messageID: UInt32) throws {
+        let file = files[Int(p.id)], count = Int(p.size)
+        let body = try NearShareSender.dataResponse(contentID: UInt32(p.id), position: p.pos, count: count) { buffer in
+            try file.read(at: p.pos, count: count, into: buffer)
         }
         session.sendAppNow(channel: channel, messageID: messageID, body: body) { [weak self] err in
             if let err { self?.fail(err) }
         }
-        sent += size
-        onEvent(.progress(sent))
+    }
+
+    /// Sends what the PC should ask for next: the same size, straight after.
+    private func guess(after p: Piece, _ messageID: UInt32, step: UInt32) throws {
+        let end = files[Int(p.id)].size
+        var pos = p.pos + p.size, id = messageID &+ step
+        for _ in 0..<sendAhead where pos < end {
+            let next = Piece(id: p.id, pos: pos, size: min(p.size, end - pos))
+            if early[next] == nil { early[next] = id; try reply(next, id) }
+            pos += next.size; id = id &+ step
+        }
+    }
+
+    private func stopSendingAhead() { sendAhead = 0; early.removeAll(); aheadWorked = false }
+
+    private func resendIfIgnored(_ seen: Int) {
+        guard !finished else { return }
+        guard requests == seen else { if aheadWorked == nil { aheadWorked = true }; return }
+        let again = owed; owed.removeAll()
+        guard !again.isEmpty else { return }
+        stopSendingAhead()
+        do { for (p, id) in again { try reply(p, id) } } catch { fail(error) }
     }
 
     /// FetchDataResponse, written field-by-field as Windows expects it:

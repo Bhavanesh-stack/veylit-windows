@@ -27,14 +27,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        Help.launched(knownUser: P.bool("onboarded", false) || P.defaults.object(forKey: "updateLastChecked") != nil)
         let env = ProcessInfo.processInfo.environment
         island = env["VEYLIT_SKIP_PANEL"] == nil ? IslandController() : nil
         MediaEngine.shared.start()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.island?.warmUp() }
         if env["VEYLIT_SKIP_MONITOR"] == nil { SystemMonitor.shared.start(); SystemMonitor.shared.refreshAudio() }
         if env["VEYLIT_SKIP_CAL"] == nil { CalendarEngine.shared.start() }
         LiveCenter.shared.start()
         if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
         ClipboardModel.shared.start()
+        RecentsModel.shared.start()
         PrivacyGuard.shared.start()
         NSApp.servicesProvider = dropServices
         NSUpdateDynamicServices()
@@ -67,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async {
             guard let me = AppDelegate.shared, !me.showedWindowOnLaunch else { return }
             me.showedWindowOnLaunch = true
-            if !P.launchAtLogin && !P.bool("onboarded", false) { P.set(true, "onboarded"); me.openSettings() }
+            if !P.launchAtLogin && !P.bool("onboarded", false) { P.set(true, "onboarded"); Tour.show() }
         }
     }
 
@@ -95,10 +98,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         func add(_ title: String, _ action: Selector, _ key: String = "") { let m = menu.addItem(withTitle: title, action: action, keyEquivalent: key); m.target = self }
         add("Show Island", #selector(showIsland))
         add("Clipboard History", #selector(showClipboard))
-        add("Quick Note", #selector(quickNote))
+        add("Undo Last Close or Move", #selector(undoLast))
+        add("Open a Note", #selector(quickNote))
         add("Start Focus (25 min)", #selector(startFocus))
         add("Privacy Mode", #selector(togglePrivacy))
-        for (i, shortcut) in ["⌃⌥Space", "⌃⌥V", "⌃⌥N", "", "⌃⌥P"].enumerated() where !shortcut.isEmpty {
+        for (i, shortcut) in ["⌃⌥Space", "⌃⌥V", "⌃⌥Z", "⌃⌥N", "", "⌃⌥P"].enumerated() where !shortcut.isEmpty {
             // Show the global shortcuts as hints beside each item.
             let attributed = NSMutableAttributedString(string: menu.items[i].title + "  ")
             attributed.append(NSAttributedString(string: shortcut, attributes: [.foregroundColor: NSColor.tertiaryLabelColor]))
@@ -106,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         menu.addItem(.separator())
         add("Check for Updates…", #selector(checkForUpdates))
+        add("Take the Tour", #selector(showTour))
         add("Settings…", #selector(openSettingsAction), ",")
         menu.addItem(.separator())
         add("Quit Veylit", #selector(quit), "q")
@@ -132,6 +137,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.setContentSize(NSSize(width: 760, height: 540))
             w.center()
             w.isReleasedWhenClosed = false
+            // Without this, a menu bar app's window opens on top of whatever app is
+            // full screen. This sends it to the desktop, and macOS follows it there.
+            w.collectionBehavior = [.managed, .fullScreenNone]
             w.setFrameAutosaveName("VeylitSettings")
             settingsWindow = w
         }
@@ -157,7 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "activity": LiveCenter.shared.receiveActivity(url)
             case "clipboard": ClipboardController.shared.show()
             case "shelf": island?.open(.shelf)
-            case "note": island?.open(.note)
+            case "note": NoteWindow.shared.show()
+            case "recent": island?.open(.recent)
             case "drop":
                 // veylit://drop?path=/Users/me/file.pdf&path=…  stages files and opens Drop.
                 let paths = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "path" }.compactMap(\.value) ?? []
@@ -170,8 +179,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc func showIsland() { island?.open(IslandModel.shared.tab) }
-    @objc func quickNote() { island?.open(.note) }
+    @objc func showIsland() { if IslandModel.shared.mode != .expanded { island?.toggle() } }
+    @objc func undoLast() { RecentsModel.shared.undoLast() }
+    @objc func showTour() { Tour.show() }
+    @objc func quickNote() { NoteWindow.shared.toggle() }
     @objc func startFocus() { Activities.shared.start(); island?.open(.focus) }
     @objc func togglePrivacy() { PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() } }
     @objc func showClipboard() { ClipboardController.shared.toggle() }
@@ -190,19 +201,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// MARK: - Global shortcuts (⌃⌥Space, ⌃⌥N, ⌃⌥P)
+// MARK: - Global shortcuts (⌃⌥Space, ⌃⌥N, ⌃⌥P, ⌃⌥V, ⌃⌥Z)
 
 final class HotKeys {
     private var handler: EventHandlerRef?
     private var keys: [EventHotKeyRef] = []
 
-    private static func perform(_ id: UInt32) {
+    static func perform(_ id: UInt32) {
         Task { @MainActor in
             switch id {
             case 1: IslandController.shared?.toggle()
-            case 2: IslandController.shared?.open(.note)
+            case 2: NoteWindow.shared.toggle()
             case 3: PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() }
             case 4: ClipboardController.shared.toggle()
+            case 5: RecentsModel.shared.undoLast()
             default: break
             }
         }
@@ -216,7 +228,7 @@ final class HotKeys {
             HotKeys.perform(id.id)
             return noErr
         }, 1, &spec, nil, &handler)
-        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V))] {
+        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V)), (5, UInt32(kVK_ANSI_Z))] {
             var ref: EventHotKeyRef?
             if RegisterEventHotKey(key, UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) }
         }
@@ -270,9 +282,25 @@ enum Debug {
         case "/clips":
             DebugFlags.solidGlass = q("solid") == "1"
             ClipboardController.shared.show()
+            if let i = q("select").flatMap(Int.init) { ClipboardModel.shared.selection = i }
             if let path = q("path") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { ClipboardController.shared.snapshot(to: path) }
             }
+        case "/light":
+            switch q("play") {
+            case "unplug": LivingLight.shared.play(.unplug)
+            case "wake": LivingLight.shared.play(.wake(q("style").flatMap(WakeStyle.init(rawValue:)) ?? .silk))
+            case "glow": LivingLight.shared.play(.glow(warm: q("warm") == "1"))
+            default: LivingLight.shared.previewPower()
+            }
+        case "/tour": Tour.show(); if let path = q("path") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Tour.snapshot(to: path, step: Int(q("step") ?? "0") ?? 0) } }
+        case "/note":
+            NoteWindow.shared.show()
+            if q("sidebar") != nil { NotesModel.shared.sidebar = q("sidebar") == "1" }
+            if let path = q("path") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { NoteWindow.shared.snapshot(to: path) } }
+        case "/bench": if let path = q("path") { try? (IslandController.shared?.bench() ?? "").write(toFile: path, atomically: true, encoding: .utf8) }
+        case "/undo": RecentsModel.shared.undoLast()
+        case "/toggle": HotKeys.perform(1)
         case "/hideclips": ClipboardController.shared.hide()
         case "/drop":
             // Stage files, and optionally add a receiver at host:port (e.g. the

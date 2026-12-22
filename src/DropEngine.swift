@@ -63,6 +63,9 @@ extension P {
     static var dropPreference: DropPreference { DropPreference(rawValue: defaults.string(forKey: "dropPreference") ?? "") ?? .automatic }
     static var dropBluetoothPush: Bool { bool("dropBluetoothPush", true) }
     static var dropLink: Bool { bool("dropLink", true) }
+    /// The test copy shows how fast the PC asks for data, and can try sending ahead.
+    static let testCopy = Bundle.main.bundleIdentifier?.hasSuffix(".test") == true
+    static var dropSendAhead: Bool { testCopy && bool("dropSendAhead", false) }
     static var dropLinkMinutes: Double { double("dropLinkMinutes", 15) }
     static var dropNotify: Bool { bool("dropNotify", true) }
     static var dropKeepHistory: Bool { bool("dropKeepHistory", true) }
@@ -148,9 +151,16 @@ final class DropTransfer: Identifiable {
     var bytes: UInt64 = 0
     var speed: Double = 0
     var note: String?
+    /// Set when a send fails for a reason the person can fix on the PC.
+    var trouble: DropTrouble?
+    /// The PC has been asked for a while without an answer.
+    var waitingLong = false
+    /// Sending, with over a minute to go: a link would likely be quicker.
+    var slowGoing = false
     var thumbnail: NSImage?
     var started = Date()
     var sendingSince: Date?
+    @ObservationIgnored var waitingSince: Date?
     var finishedAt: Date?
     @ObservationIgnored var task: Task<Void, Never>?
     @ObservationIgnored var cancelAction: (() -> Void)?
@@ -195,7 +205,8 @@ struct DropLinkState {
 final class DropModel {
     static let shared = DropModel()
 
-    var staged: [URL] = []
+    var staged: [URL] = [] { didSet { if staged != oldValue { stagedBytes = staged.reduce(0) { $0 + DropModel.size(of: $1) } } } }
+    private(set) var stagedBytes: UInt64 = 0
     var devices: [DropDevice] = []
     var transfers: [DropTransfer] = []
     var link: DropLinkState?
@@ -205,7 +216,12 @@ final class DropModel {
     var remembered: [RememberedDevice] = []
     var peek: (title: String, detail: String, symbol: String, tint: Color)?
     var lastError: String?
+    /// The help on show in the Drop tab, if any.
+    var guide: DropTrouble?
+    /// True once a search has run a few seconds.
+    private(set) var searchingLong = false
 
+    @ObservationIgnored var guidePinnedIsland = false
     @ObservationIgnored private let lan = CDPLANDiscovery()
     @ObservationIgnored private let beacons = CDPBeaconScanner()
     @ObservationIgnored private let server = DropLinkServer()
@@ -237,14 +253,19 @@ final class DropModel {
     }
 
     var activeTransfer: DropTransfer? { transfers.first { $0.active } }
-    var stagedBytes: UInt64 { staged.reduce(0) { $0 + DropModel.size(of: $1) } }
+    /// Big enough that the link's speed is worth opening a browser for.
+    var linkIsBest: Bool { P.dropLink && stagedBytes >= 100_000_000 }
 
     // MARK: staging
 
     func stage(_ urls: [URL]) {
         let fresh = urls.filter { u in u.isFileURL && FileManager.default.fileExists(atPath: u.path) && !staged.contains(u) }
         guard !fresh.isEmpty else { return }
-        withAnimation(Motion.pick(Motion.morph)) { staged.append(contentsOf: fresh.prefix(200 - staged.count)) }
+        withAnimation(Motion.pick(Motion.morph)) {
+            guide = nil // New files need the picker, not the help.
+            staged.append(contentsOf: fresh.prefix(200 - staged.count))
+        }
+        guidePinnedIsland = false
         lastError = nil
         beginDiscovery()
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in self?.endDiscovery() }
@@ -262,7 +283,7 @@ final class DropModel {
         demand += 1
         guard demand == 1 else { return }
         discovering = true
-        discoveryStarted = Date()
+        searchStarted()
         lan.start()
         beacons.start()
         refreshPaired()
@@ -279,6 +300,17 @@ final class DropModel {
         beacons.stop()
         sweep?.invalidate(); sweep = nil
         discovering = false
+        searchingLong = false
+    }
+
+    private func searchStarted() {
+        let start = Date()
+        discoveryStarted = start
+        searchingLong = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self, self.discovering, self.discoveryStarted == start else { return }
+            withAnimation(Motion.pick(Motion.morph)) { self.searchingLong = true }
+        }
     }
 
     var canAskForBluetooth: Bool { CBManager.authorization == .notDetermined }
@@ -286,7 +318,7 @@ final class DropModel {
 
     func rescan() {
         lan.stop(); beacons.stop()
-        discoveryStarted = Date()
+        searchStarted()
         lan.start(); beacons.start(); refreshPaired()
     }
 
@@ -360,7 +392,6 @@ final class DropModel {
         upsert(name: name) { d in d.lanAddress = host; d.lanPort = port; d.cdpType = type; d.seenOnLAN = Date.distantFuture }
     }
 
-    var searchingLong: Bool { discovering && Date().timeIntervalSince(discoveryStarted) > 6 }
     func isRemembered(_ d: DropDevice) -> Bool { remembered.contains { $0.id == d.id } }
 
     /// Remembered PCs that aren't around right now.
@@ -379,6 +410,7 @@ final class DropModel {
     }
 
     func send(to device: DropDevice, method forced: DropMethod? = nil, urls given: [URL]? = nil) {
+        Tips.used("drop")
         let urls = given ?? staged
         guard !urls.isEmpty else { return }
         let plan = plan(for: device, forced: forced)
@@ -445,10 +477,13 @@ final class DropModel {
         } catch let e as DropError {
             switch e {
             case .cancelled: finish(t, .cancelled)
-            case .declined: finish(t, .declined)
-            default: finish(t, .failed(e.localizedDescription))
+            case .declined: t.trouble = t.method == .bluetoothPush ? .push : .declined; finish(t, .declined)
+            default:
+                t.trouble = .from(e, method: t.method, during: t.phase)
+                finish(t, .failed(e.localizedDescription))
             }
         } catch {
+            t.trouble = .from(error, method: t.method, during: t.phase)
             finish(t, .failed(error.localizedDescription))
         }
         cleanup(id)
@@ -478,6 +513,8 @@ final class DropModel {
             }
         }
         if method == .bluetooth { t.note = "Slow over Bluetooth. For Wi-Fi speed, join the Mac's Wi-Fi and set it to Private on the PC" }
+        if P.dropSendAhead { sender.sendAhead = 6 }
+        defer { if P.testCopy, let pace = sender.pace { t.note = pace } }
         try await sender.run()
         let fp = sender.peerCertificate.map(CDPIdentity.fingerprint)
         remember(device, method: t.method, fingerprint: fp, peerName: sender.peerName, ip: sender.peerNetworkHost)
@@ -545,6 +582,7 @@ final class DropModel {
     fileprivate func setPhase(_ t: DropTransfer, _ p: DropTransfer.Phase) {
         guard !t.phase.finished, t.phase != p else { return }
         withAnimation(Motion.pick(Motion.morph)) { t.phase = p }
+        if p == .waiting { t.waitingSince = Date() }
         if p == .sending { t.sendingSince = Date(); t.lastSample = (Date(), t.counter.get()) }
         if p == .waiting && IslandModel.shared.mode != .expanded {
             notify("Waiting for \(t.device.name)", "Accept on the PC to start", symbol: "hourglass", tint: Ink.drop)
@@ -633,6 +671,9 @@ final class DropModel {
             anyActive = true
             let b = t.counter.get()
             if b != t.bytes { t.bytes = b }
+            if t.phase == .waiting, !t.waitingLong, let since = t.waitingSince, now.timeIntervalSince(since) > 10 {
+                withAnimation(Motion.pick(Motion.morph)) { t.waitingLong = true }
+            }
             if t.phase == .sending {
                 if let (d, last) = t.lastSample {
                     let dt = now.timeIntervalSince(d)
@@ -640,6 +681,9 @@ final class DropModel {
                         let inst = Double(b &- last) / dt
                         t.speed = t.speed == 0 ? inst : t.speed * 0.65 + inst * 0.35
                         t.lastSample = (now, b)
+                        if !t.slowGoing, t.method == .wifi, P.dropLink, let since = t.sendingSince, now.timeIntervalSince(since) > 4, (t.eta ?? 0) > 60 {
+                            withAnimation(Motion.pick(Motion.morph)) { t.slowGoing = true }
+                        }
                     }
                 } else { t.lastSample = (now, b) }
             }
@@ -681,6 +725,13 @@ final class DropModel {
         }
     }
     @ObservationIgnored private var linkTemp: UUID?
+
+    /// Stops a slow send and offers the same files as a link instead.
+    func switchToLink(_ t: DropTransfer) {
+        let urls = t.urls
+        cancel(t); dismiss(t)
+        shareLink(urls: urls)
+    }
 
     func stopLink() {
         server.stop()

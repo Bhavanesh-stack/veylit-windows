@@ -2,6 +2,9 @@
 # Compiles the real models and views with each test entry point and runs it.
 #   tests/ActivitiesTests.swift  island models
 #   tests/StatsTests.swift       what the anonymous count sends
+#   tests/LightTests.swift       the living light: timing, drawing, clean up
+#   tests/RecentTests.swift     clipboard, undo, tips, meeting glance
+#   tests/NotesTests.swift      floating notes: nothing is lost on the way to Apple Notes
 #   tests/DropTests.swift        Veylit Drop: wire formats, crypto (checked
 #                                against OpenSSL), end-to-end transfers to a
 #                                simulated Windows receiver, link server, OBEX
@@ -10,7 +13,7 @@ cd "$(dirname "$0")/.."
 TEST_DIR=$(mktemp -d /tmp/veylit-tests.XXXXXX)
 trap 'rm -rf "$TEST_DIR"' EXIT
 SOURCES=($(ls src/*.swift | grep -v '/main.swift$'))
-for t in ActivitiesTests DropTests StatsTests; do
+for t in ActivitiesTests DropTests StatsTests LightTests RecentTests NotesTests; do
   mkdir -p "$TEST_DIR/$t"
   cp "tests/$t.swift" "$TEST_DIR/$t/main.swift"
   echo "==> $t"

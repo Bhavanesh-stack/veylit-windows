@@ -104,6 +104,11 @@ struct CompactContent: View {
         .padding(.horizontal, model.flare)
         .frame(height: model.targetSize.height)
         .foregroundStyle(Ink.primary)
+        .background {
+            if kind == .hud, model.hud == .battery, model.hudCharging, P.livingLightPower {
+                LiquidLevel(level: model.hudValue).transition(.opacity)
+            }
+        }
         .clipped()
         .animation(Motion.pick(Motion.morph), value: kind)
     }
@@ -129,6 +134,8 @@ struct CompactContent: View {
                 .symbolEffect(.pulse, options: .repeating)
         case .drop:
             DropCompactLeading().transition(pop)
+        case .meeting:
+            Image(systemName: "calendar").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(CalendarModel.shared.color).transition(pop)
         case .task:
             Image(systemName: "circle").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.focus)
         case .shelf:
@@ -149,7 +156,7 @@ struct CompactContent: View {
             Waveform(playing: MediaModel.shared.playing, color: MediaModel.shared.accent).frame(width: 16, height: 12).transition(pop)
         case .hud:
             if model.hud == .battery {
-                Text("\(Int(model.hudValue * 100))%").font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
+                Text("\(Int((model.hudValue * 100).rounded()))%").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(model.hudCharging ? Ink.focus : Ink.primary)
             } else {
                 HUDBar(value: model.hudValue).frame(width: 34, height: 4)
@@ -161,14 +168,14 @@ struct CompactContent: View {
                 .contentTransition(.numericText(countsDown: true))
         case .activity:
             if let a = LiveCenter.shared.activities.first {
-                Text(a.shortValue).font(.system(size: 11.5, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
+                Text(a.shortValue).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
                     .foregroundStyle(Ink.focus).contentTransition(.numericText())
             }
         case .alarm:
             Waveform(playing: true, color: Ink.alarm, bars: 3).frame(width: 14, height: 12)
         case .task:
             if model.geometry.hasNotch {
-                Text(Activities.shared.task).font(.system(size: 11.5, weight: .medium)).lineLimit(1).foregroundStyle(Ink.secondary)
+                Text(Activities.shared.task).font(.system(size: 12, weight: .medium)).lineLimit(1).foregroundStyle(Ink.secondary)
             } else {
                 Button { withAnimation(Motion.smooth) { Activities.shared.taskPinned = false } } label: {
                     Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold))
@@ -176,8 +183,11 @@ struct CompactContent: View {
             }
         case .drop:
             DropCompactTrailing().transition(pop)
+        case .meeting:
+            Text(CalendarModel.shared.minutesAway.map { $0 == 0 ? "Now" : "\($0)m" } ?? "").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
+                .foregroundStyle(Ink.secondary).contentTransition(.numericText(countsDown: true))
         case .shelf:
-            Text("\(Activities.shared.files.count)").font(.system(size: 11.5, weight: .semibold)).monospacedDigit().foregroundStyle(Ink.secondary)
+            Text("\(Activities.shared.files.count)").font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Ink.secondary)
         case .idle, .privacy:
             EmptyView()
         }
@@ -192,10 +202,12 @@ struct CompactContent: View {
             case .privacy:
                 Image(systemName: "eye.slash.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.tertiary)
             case .task:
-                Text(Activities.shared.task).font(.system(size: 11.5, weight: .medium)).lineLimit(1).foregroundStyle(Ink.primary).padding(.horizontal, 4)
+                Text(Activities.shared.task).font(.system(size: 12, weight: .medium)).lineLimit(1).foregroundStyle(Ink.primary).padding(.horizontal, 4)
+            case .meeting:
+                Text(CalendarModel.shared.title ?? "").font(.system(size: 12, weight: .medium)).lineLimit(1).foregroundStyle(Ink.primary).padding(.horizontal, 4)
             case .idle where P.idleClock:
                 TimelineView(.everyMinute) { ctx in
-                    Text(ctx.date, format: .dateTime.hour().minute()).font(.system(size: 11.5, weight: .semibold)).monospacedDigit().foregroundStyle(Ink.secondary)
+                    Text(ctx.date, format: .dateTime.hour().minute()).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Ink.secondary)
                 }
             default:
                 Color.clear
@@ -260,7 +272,7 @@ private struct TrackPeekRow: View {
             ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 38, radius: 9, badge: false, glow: true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(media.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(media.displayArtist).font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
+                Text(media.displayArtist).font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             Waveform(playing: media.playing, color: media.accent).frame(width: 20, height: 16)
@@ -276,7 +288,7 @@ private struct NoticeRow: View {
                 .frame(width: 36, height: 36).background(Circle().fill(notice.tint.opacity(0.18)))
             VStack(alignment: .leading, spacing: 1) {
                 Text(notice.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(notice.detail).font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
+                Text(notice.detail).font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             if notice.kind == "alarm" {
@@ -294,7 +306,7 @@ private struct PrivacyPeekRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(Activities.shared.privacy ? "Privacy on" : "Privacy off").font(.system(size: 13, weight: .semibold))
                 Text(PrivacyGuard.shared.reason.map { "\($0) · titles and notes hidden" } ?? "Titles and notes hidden")
-                    .font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
+                    .font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
             }
             Spacer()
         }
@@ -308,7 +320,7 @@ private struct ShelfPeekRow: View {
             if let last = files.last { FileIcon(url: last, size: 32) }
             VStack(alignment: .leading, spacing: 1) {
                 Text("Added to Shelf").font(.system(size: 13, weight: .semibold))
-                Text(files.last?.lastPathComponent ?? "").font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
+                Text(files.last?.lastPathComponent ?? "").font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
             }
             Spacer()
         }
@@ -329,10 +341,10 @@ struct ActivityRow: View {
                     }
                 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(activity.app.uppercased()).font(.system(size: 9.5, weight: .bold)).tracking(0.5).foregroundStyle(Ink.tertiary)
+                Text(activity.app).font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.tertiary).lineLimit(1)
                 Text(activity.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 if !activity.detail.isEmpty && !compact {
-                    Text(activity.detail).font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
+                    Text(activity.detail).font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
@@ -355,12 +367,12 @@ struct ExpandedContent: View {
         let g = model.geometry
         VStack(spacing: 0) {
             if model.style == .floating {
-                IslandHeader().frame(height: 44)
+                IslandHeader().frame(height: 44).zIndex(1)
             } else if model.headerInBar {
-                IslandHeader().frame(height: max(g.barHeight, 36))
+                IslandHeader().frame(height: max(g.barHeight, 36)).zIndex(1)
             } else {
                 Color.clear.frame(height: g.barHeight)
-                IslandHeader().frame(height: 36)
+                IslandHeader().frame(height: 36).zIndex(1)
             }
             ZStack {
                 if model.dropTargeted && P.drop {
@@ -374,8 +386,9 @@ struct ExpandedContent: View {
                 }
             }
             .frame(height: model.expandedContentHeight)
-            .padding(.top, 6)
+            .padding(.top, Space.cardTop)
             .clipped()
+            TipLine()
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Space.card + model.flare)
@@ -383,7 +396,7 @@ struct ExpandedContent: View {
     }
 
     @ViewBuilder private func card(_ tab: IslandTab) -> some View {
-        if Activities.shared.privacy && [.note, .today].contains(tab) {
+        if Activities.shared.privacy && [.today, .recent].contains(tab) {
             PrivateCard()
         } else {
             switch tab {
@@ -392,8 +405,9 @@ struct ExpandedContent: View {
             case .focus: FocusCard()
             case .shelf: ShelfCard()
             case .drop: DropCard()
-            case .note: NoteCard()
+            case .recent: RecentCard()
             case .devices: DevicesCard()
+            case .help: Help.Card()
             }
         }
     }
@@ -402,19 +416,29 @@ struct ExpandedContent: View {
 struct IslandHeader: View {
     var body: some View {
         let model = IslandModel.shared
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             TabBar().layoutPriority(1)
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
             StatusButton(selected: model.tab == .devices)
+            Button { NoteWindow.shared.show() } label: {
+                Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
+            }
+            .buttonStyle(IconButtonStyle(size: 26))
+            .help("Open a note (⌃⌥N)").accessibilityLabel("Open a note")
             Button { withAnimation(Motion.snappy) { model.pinned.toggle() } } label: {
-                Image(systemName: model.pinned ? "pin.fill" : "pin").font(.system(size: 11, weight: .semibold))
+                Image(systemName: model.pinned ? "pin.fill" : "pin").font(.system(size: 12, weight: .semibold))
                     .rotationEffect(.degrees(model.pinned ? 0 : 40))
                     .foregroundStyle(model.pinned ? Ink.primary : Ink.secondary)
             }
             .buttonStyle(IconButtonStyle(size: 26))
             .help(model.pinned ? "Unpin" : "Keep open")
+            Button { model.select(model.tab == .help ? model.relevantTab : .help) } label: {
+                Image(systemName: "questionmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.tab == .help ? Ink.primary : Ink.secondary)
+            }
+            .buttonStyle(IconButtonStyle(size: 26))
+            .help("Shortcuts and gestures").accessibilityLabel("Shortcuts and gestures")
             Button { AppDelegate.shared?.openSettings() } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 11.5)).foregroundStyle(Ink.secondary)
+                Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
             }
             .buttonStyle(IconButtonStyle(size: 26))
             .help("Veylit Settings")
@@ -433,7 +457,7 @@ private struct TabBar: View {
             }
         }
         .padding(3)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
+        .background(Capsule().fill(Ink.well))
     }
 }
 
@@ -445,26 +469,34 @@ private struct TabPill: View {
     var body: some View {
         Button { IslandModel.shared.select(tab) } label: {
             HStack(spacing: 5) {
-                Image(systemName: tab.symbol).font(.system(size: 11, weight: .semibold))
+                Image(systemName: tab.symbol).symbolRenderingMode(tab == .focus ? .monochrome : .hierarchical).font(.system(size: 12, weight: .semibold))
                 if selected {
-                    Text(tab.title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).fixedSize()
+                    Text(tab.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
                         .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
                 }
             }
-            .foregroundStyle(selected ? Ink.primary : (hover ? Ink.secondary : Ink.tertiary))
+            .foregroundStyle(selected || hover ? Ink.primary : Ink.secondary)
             .padding(.horizontal, selected ? 11 : 0)
-            .frame(minWidth: 28, minHeight: 24)
+            .frame(minWidth: 26, minHeight: 24)
             .background {
-                if selected { Capsule().fill(Color.white.opacity(0.16)).matchedGeometryEffect(id: "tab", in: namespace) }
-                else if hover { Capsule().fill(Color.white.opacity(0.06)) }
+                if selected { Capsule().fill(Ink.selected).matchedGeometryEffect(id: "tab", in: namespace) }
+                else if hover { Capsule().fill(Ink.fill) }
             }
-            .overlay(alignment: .topTrailing) { if badge { Circle().fill(badgeColor).frame(width: 5, height: 5).offset(x: -3, y: 3) } }
+            .overlay(alignment: .topTrailing) { if badge { Circle().fill(badgeColor).frame(width: 5, height: 5).offset(x: -1, y: 2) } }
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
+        .overlay(alignment: .bottom) {
+            // The name appears straight away, so nobody has to guess what an icon means.
+            if hover, !selected {
+                Text(tab.title).font(.system(size: 11, weight: .semibold)).fixedSize().foregroundStyle(.black)
+                    .padding(.horizontal, 8).frame(height: 19).background(Capsule().fill(.white.opacity(0.94)))
+                    .offset(y: 23).allowsHitTesting(false).transition(.opacity.combined(with: .offset(y: -3)))
+            }
+        }
+        .zIndex(hover ? 1 : 0)
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.14), value: hover)
-        .help(tab.title)
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -499,20 +531,23 @@ private struct StatusButton: View {
                 if let audio {
                     Image(systemName: audio.symbol).font(.system(size: 11, weight: .semibold))
                         .help(audio.name + (audio.lowest.map { " · \($0)%" } ?? ""))
-                    if sys.hasBattery { Rectangle().fill(Color.white.opacity(0.15)).frame(width: 1, height: 10) }
                 }
                 if sys.hasBattery {
-                    Text("\(sys.batteryLevel)%").monospacedDigit()
-                    Image(systemName: sys.batterySymbol).font(.system(size: 12)).symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(sys.batteryLevel <= 20 && !sys.plugged ? Color.red : (sys.plugged ? Ink.focus : Ink.secondary))
+                    let tint = sys.batteryLevel <= 20 && !sys.plugged ? Color.red : (sys.plugged ? Ink.focus : nil)
+                    Text("\(sys.batteryLevel)%").monospacedDigit().lineLimit(1).fixedSize()
+                        .foregroundStyle(audio == nil ? (selected ? Ink.primary : Ink.secondary) : tint ?? (selected ? Ink.primary : Ink.secondary))
+                    // With headphones on there's only room for one picture, so the number carries the colour.
+                    if audio == nil {
+                        Image(systemName: sys.batterySymbol).font(.system(size: 12)).symbolRenderingMode(.hierarchical).foregroundStyle(tint ?? Ink.secondary)
+                    }
                 } else if audio == nil {
                     Image(systemName: "headphones").font(.system(size: 11, weight: .semibold))
                 }
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(selected ? Ink.primary : Ink.secondary)
-            .padding(.horizontal, 10).frame(height: 26)
-            .background(Capsule().fill(Color.white.opacity(selected ? 0.16 : (hover ? 0.09 : 0.05))))
+            .padding(.horizontal, 9).frame(height: 30)
+            .background(Capsule().fill(selected ? Ink.selected : (hover ? Ink.fillHover : Ink.well)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
@@ -526,7 +561,7 @@ private struct StatusButton: View {
 struct PressScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(Motion.snappy, value: configuration.isPressed)
     }
 }
@@ -590,10 +625,19 @@ struct ArtworkView: View {
 }
 
 struct FileIcon: View {
+    /// Reading an icon from disk on every redraw is slow, so each is read once.
+    @MainActor private static let cache: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 200; return c }()
+    @MainActor private static func icon(_ url: URL) -> NSImage {
+        let key = url.path as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        if FileManager.default.fileExists(atPath: url.path) { cache.setObject(image, forKey: key) }
+        return image
+    }
     let url: URL
     var size: CGFloat
     var body: some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().interpolation(.high).frame(width: size, height: size)
+        Image(nsImage: Self.icon(url)).resizable().interpolation(.high).frame(width: size, height: size)
     }
 }
 

@@ -161,6 +161,7 @@ final class BluetoothEngine: NSObject, CBCentralManagerDelegate {
         if model.devices != list { model.devices = list }
         if let address, let device = list.first(where: { $0.id == address && $0.connected }) {
             model.lastConnected = device
+            if device.isAudio { LivingLight.shared.moment(warm: false) }
             if device.isAudio || device.hasBattery { IslandModel.shared.showPeek(.device, seconds: 4) }
         }
     }
@@ -205,7 +206,7 @@ struct BatteryRing: View {
                 Image(systemName: symbol).font(.system(size: size * 0.36, weight: .medium)).foregroundStyle(Ink.primary)
             }
             .frame(width: size, height: size)
-            Text(level.map { "\($0)%" } ?? (label ?? "—")).font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
+            Text(level.map { "\($0)%" } ?? (label ?? "—")).font(.system(size: 11, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(level == nil ? Ink.tertiary : Ink.secondary)
         }
         .accessibilityElement(children: .combine)
@@ -227,7 +228,7 @@ struct DevicePeekRow: View {
                     .background(Circle().fill(Ink.fill))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(d.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text("Connected").font(.system(size: 11.5)).foregroundStyle(Ink.secondary)
+                    Text("Connected").font(.system(size: 12)).foregroundStyle(Ink.secondary)
                 }
                 Spacer(minLength: 8)
                 if d.isEarbuds && (d.left != nil || d.right != nil) {
@@ -257,7 +258,7 @@ private struct MiniRing: View {
                 if let label { Text(label == "Case" ? "C" : label).font(.system(size: 8.5, weight: .bold)).foregroundStyle(Ink.secondary) }
             }
             .frame(width: 22, height: 22)
-            Text(level.map { "\($0)%" } ?? "—").font(.system(size: 10.5, weight: .semibold)).monospacedDigit().fixedSize()
+            Text(level.map { "\($0)%" } ?? "—").font(.system(size: 11, weight: .semibold)).monospacedDigit().fixedSize()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label ?? "Battery") \(level.map { "\($0) percent" } ?? "unknown")")
@@ -265,32 +266,34 @@ private struct MiniRing: View {
 }
 
 struct DevicesCard: View {
+    /// Asking macOS for this can take a moment, so it is asked once.
+    private static let macName = Host.current().localizedName ?? "This Mac"
     var body: some View {
         let model = DevicesModel.shared
         let sys = SystemModel.shared
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 6) {
-                DeviceRow(symbol: "laptopcomputer", name: Host.current().localizedName ?? "This Mac",
+            VStack(spacing: 4) {
+                DeviceRow(symbol: "laptopcomputer", name: Self.macName,
                           detail: sys.plugged ? (sys.charging ? "Charging" : "Connected to power") : "On battery") {
                     if sys.hasBattery { LevelPill(level: sys.batteryLevel, charging: sys.plugged) }
                 }
                 ForEach(model.connected) { d in
                     DeviceRow(symbol: d.symbol, name: d.name, detail: d.isAudio ? "Connected · audio" : "Connected") {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 6) {
                             if d.isEarbuds && (d.left != nil || d.right != nil) {
                                 LevelPill(level: d.left, label: "L"); LevelPill(level: d.right, label: "R")
                                 if d.caseLevel != nil { LevelPill(level: d.caseLevel, label: "Case") }
                             } else if let level = d.single ?? d.lowest { LevelPill(level: level) }
-                            Button { BluetoothEngine.shared.disconnect(d.id) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                            Button { BluetoothEngine.shared.disconnect(d.id) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.secondary) }
                                 .buttonStyle(IconButtonStyle(size: 22)).help("Disconnect")
                         }
                     }
                 }
                 if !model.nearbyAudio.isEmpty {
                     HStack {
-                        Text("OTHER DEVICES").font(.system(size: 10, weight: .bold)).tracking(0.5).foregroundStyle(Ink.tertiary)
+                        Text("Other devices").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.tertiary)
                         Spacer()
-                    }.padding(.top, 4).padding(.leading, 4)
+                    }.padding(.top, 4).padding(.leading, 8)
                     ForEach(model.nearbyAudio) { d in
                         DeviceRow(symbol: d.symbol, name: d.name, detail: "Not connected", dimmed: true) {
                             Button("Connect") { BluetoothEngine.shared.connect(d.id) }.buttonStyle(ChipButtonStyle())
@@ -320,7 +323,7 @@ private struct DeviceRow<Accessory: View>: View {
             Spacer(minLength: 8)
             accessory()
         }
-        .opacity(dimmed ? 0.75 : 1)
+        .opacity(dimmed ? 0.85 : 1)
         .padding(.horizontal, 8).frame(height: 42)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hover ? Ink.fill : .clear))
         .onHover { hover = $0 }
@@ -335,14 +338,19 @@ struct LevelPill: View {
     var body: some View {
         HStack(spacing: 4) {
             if let label { Text(label).foregroundStyle(Ink.tertiary) }
-            Image(systemName: charging ? "bolt.fill" : batteryGlyph).font(.system(size: 11)).symbolRenderingMode(.hierarchical)
-                .foregroundStyle(charging ? Ink.focus : ((level ?? 100) <= 20 ? Color.red : Ink.secondary))
-            Text(level.map { "\($0)%" } ?? "—").monospacedDigit()
+            // Left, right and case say what they are, so they skip the battery picture and always fit.
+            if label == nil {
+                Image(systemName: charging ? "bolt.fill" : batteryGlyph).font(.system(size: 11)).symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(charging ? Ink.focus : (low ? Color.red : Ink.secondary))
+            }
+            Text(level.map { "\($0)%" } ?? "—").monospacedDigit().foregroundStyle(low && label != nil ? Color.red : Ink.primary)
         }
         .font(.system(size: 11, weight: .semibold))
         .padding(.horizontal, 8).frame(height: 22)
         .background(Capsule().fill(Ink.fill))
+        .fixedSize()
     }
+    private var low: Bool { (level ?? 100) <= 20 }
     private var batteryGlyph: String {
         switch level ?? 100 {
         case ..<13: return "battery.0percent"

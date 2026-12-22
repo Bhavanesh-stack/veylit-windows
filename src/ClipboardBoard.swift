@@ -1,31 +1,39 @@
-// The clipboard board: a portrait glass panel — with a little clip on top,
-// like a real clipboard — listing everything you've copied, newest first.
-// ↑ ↓ to choose, ↩ to paste, type to search.
+// The clipboard window: your copies on the left, the chosen one in full on the
+// right, and what you can do with it along the bottom.
+// Hover to look, click to copy. Or type to search, ↑ ↓ to choose, ↩ to paste.
 
 import AppKit
 import SwiftUI
 
 struct ClipboardTray: View {
+    static let size = CGSize(width: 780, height: 500)
     @FocusState private var searchFocused: Bool
+
     var body: some View {
         let model = ClipboardModel.shared
-        ZStack(alignment: .top) {
-            VStack(spacing: Space.m) {
-                header
-                searchField
-                FilterBar()
-                if model.filtered.isEmpty { empty } else { list }
-                footer
+        let items = model.filtered
+        let chosen = items.indices.contains(model.selection) ? items[model.selection] : nil
+        VStack(spacing: 0) {
+            searchRow
+            FilterBar().padding(.horizontal, Space.l).padding(.bottom, Space.m).background(WindowDragArea())
+            Rectangle().fill(Ink.hairline).frame(height: 1)
+            if items.isEmpty { empty } else {
+                HStack(spacing: 0) {
+                    list(items).frame(width: 312)
+                    Rectangle().fill(Ink.hairline).frame(width: 1)
+                    if let chosen { ClipPreview(item: chosen).id(chosen.id).transition(.opacity) } else { Spacer() }
+                }
+                .frame(maxHeight: .infinity)
             }
-            .padding(.horizontal, Space.l).padding(.top, 30).padding(.bottom, Space.m)
-            .frame(width: 400, height: 560)
-            .background(GlassSurface(radius: 28, tint: 0.62))
-            .shadow(color: .black.opacity(0.4), radius: 30, y: 16)
-            BoardClip().offset(y: -12)
+            Rectangle().fill(Ink.hairline).frame(height: 1)
+            footer(chosen)
         }
-        .padding(.top, 14)
-        .scaleEffect(model.visible ? 1 : 0.95, anchor: .top)
-        .offset(y: model.visible ? 0 : -10)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background(GlassSurface(radius: 24, tint: 0.7))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: .black.opacity(0.4), radius: 30, y: 16)
+        .padding(.top, 20)
+        .scaleEffect(model.visible ? 1 : 0.96)
         .opacity(model.visible ? 1 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
@@ -34,122 +42,141 @@ struct ClipboardTray: View {
         .onAppear { searchFocused = true }
     }
 
-    private var header: some View {
+    private var searchRow: some View {
         let model = ClipboardModel.shared
-        return HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Text("Clipboard").font(.system(size: 18, weight: .bold)).tracking(-0.3)
-            Text("\(model.items.count)").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.tertiary)
-            Spacer()
-            if let toast = model.toast {
-                Label(toast, systemImage: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.focus)
-                    .transition(.scale.combined(with: .opacity))
+        return HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(Ink.secondary)
+            TextField("Search everything you copied", text: Binding(get: { model.query }, set: { model.query = $0; model.selection = 0 }))
+                .textFieldStyle(.plain).font(.system(size: 18)).focused($searchFocused)
+            if !model.query.isEmpty {
+                Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(Ink.secondary) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
             }
             Menu {
                 Button("Clear History (Keep Pinned)") { model.clear() }
                 Button("Clear Everything") { model.clear(keepPinned: false) }
                 Divider()
-                Button("Clipboard Settings…") { ClipboardController.shared.hide(); AppDelegate.shared?.openSettings() }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).frame(width: 28, height: 28)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                Button("Clipboard Settings…") { ClipboardController.shared.hide(); AppDelegate.shared?.openSettings(pane: .clipboard) }
+            } label: { Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)).frame(width: 28, height: 28) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
         }
+        .padding(.leading, Space.xl).padding(.trailing, Space.l).frame(height: 56).background(WindowDragArea())
     }
 
-    private var searchField: some View {
-        let model = ClipboardModel.shared
-        return HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.tertiary)
-            TextField("Search", text: Binding(get: { model.query }, set: { model.query = $0; model.selection = 0 }))
-                .textFieldStyle(.plain).font(.system(size: 13)).focused($searchFocused)
-            if !model.query.isEmpty {
-                Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Ink.tertiary) }.buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 12).frame(height: 34)
-        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.white.opacity(searchFocused ? 0.16 : 0.05), lineWidth: 1))
+    // MARK: list
+
+    /// Pinned first, then by day. The order matches `filtered`, so the arrow keys follow it.
+    private static func group(_ item: ClipItem) -> String {
+        if item.pinned { return "Pinned" }
+        let c = Calendar.current
+        if c.isDateInToday(item.date) { return "Today" }
+        if c.isDateInYesterday(item.date) { return "Yesterday" }
+        return item.date.formatted(.dateTime.weekday(.wide).day().month())
     }
 
-    private var list: some View {
+    private func list(_ items: [ClipItem]) -> some View {
         let model = ClipboardModel.shared
-        let items = model.filtered
         return ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 3) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        ClipRow(item: item, index: index, selected: index == model.selection)
-                            .id(item.id)
-                            .onTapGesture(count: 2) { ClipboardController.shared.paste(item) }
-                            .onTapGesture { withAnimation(Motion.snappy) { model.selection = index } }
-                            .contextMenu {
-                                Button("Paste") { ClipboardController.shared.paste(item) }
-                                Button("Copy") { ClipboardController.shared.copyOnly(item) }
-                                Button(item.pinned ? "Unpin" : "Pin") { model.togglePin(item) }
-                                if item.kind == .link, let url = URL(string: item.text) { Button("Open Link") { NSWorkspace.shared.open(url) } }
-                                if item.kind == .file { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(item.filePaths.map { URL(fileURLWithPath: $0) }) } }
-                                Divider()
-                                Button("Delete") { model.delete(item) }
+                        let title = Self.group(item)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if index == 0 || Self.group(items[index - 1]) != title {
+                                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.secondary)
+                                    .padding(.leading, 10).padding(.top, index == 0 ? 2 : 12).padding(.bottom, 2)
+                                    .accessibilityAddTraits(.isHeader)
                             }
-                            .onDrag { dragProvider(item) }
+                            ClipRow(item: item, index: index, selected: index == model.selection)
+                                .onTapGesture(count: 2) { ClipboardController.shared.paste(item) }
+                                .simultaneousGesture(TapGesture().onEnded { model.point(at: index); ClipboardController.shared.copyOnly(item) })
+                                .contextMenu { ClipMenu(item: item) }
+                                .onDrag { item.dragProvider }
+                        }
+                        .id(item.id)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(Space.s)
             }
-            .frame(maxHeight: .infinity)
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.94), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             .onChange(of: model.selection) { _, i in
-                if items.indices.contains(i) { withAnimation(Motion.smooth) { proxy.scrollTo(items[i].id, anchor: .center) } }
+                // What the pointer chose is already in view, and moving it would pull it away.
+                if model.pointed == i { return }
+                if items.indices.contains(i) { withAnimation(Motion.pick(Motion.smooth)) { proxy.scrollTo(items[i].id) } }
             }
         }
     }
 
     private var empty: some View {
-        let searching = !ClipboardModel.shared.query.isEmpty
-        return VStack(spacing: 10) {
-            Image(systemName: searching ? "magnifyingglass" : "doc.on.clipboard").font(.system(size: 32, weight: .light)).foregroundStyle(Ink.tertiary)
-            Text(searching ? "No matches" : "Nothing here yet").font(.system(size: 14, weight: .semibold))
-            Text(searching ? "Try a different word." : "Copy something with ⌘C and it'll be waiting here.")
-                .font(.system(size: 12)).foregroundStyle(Ink.tertiary).multilineTextAlignment(.center)
+        let model = ClipboardModel.shared, searching = !model.query.isEmpty, filtered = model.filter != .all
+        return VStack(spacing: 8) {
+            Image(systemName: searching ? "magnifyingglass" : "doc.on.clipboard").font(.system(size: 30, weight: .light)).foregroundStyle(Ink.secondary)
+            Text(searching ? "Nothing matches “\(model.query)”" : filtered ? "No \(model.filter.title.lowercased()) here" : "Nothing copied yet").font(.system(size: 15, weight: .semibold))
+            Text(!P.clipboard ? "Clipboard history is off. You can turn it on in Settings." : searching ? "Try fewer letters. Words inside pictures count too." : "Copy something with ⌘C and it will wait here.")
+                .font(.system(size: 13)).foregroundStyle(Ink.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var footer: some View {
-        HStack(spacing: Space.m) {
-            KeyHint(keys: "↩", label: "Paste")
-            KeyHint(keys: "⌘↩", label: "Copy")
-            KeyHint(keys: "⌘P", label: "Pin")
-            KeyHint(keys: "⌫", label: "Delete")
-            Spacer()
-            KeyHint(keys: "esc", label: "Close")
-        }
-        .padding(.top, 2)
-    }
+    // MARK: actions
 
-    private func dragProvider(_ item: ClipItem) -> NSItemProvider {
-        switch item.kind {
-        case .file: return NSItemProvider(object: URL(fileURLWithPath: item.filePaths.first ?? "") as NSURL)
-        case .image: return ClipboardModel.shared.image(for: item).map { NSItemProvider(object: $0) } ?? NSItemProvider()
-        default: return NSItemProvider(object: item.text as NSString)
+    private func footer(_ item: ClipItem?) -> some View {
+        let model = ClipboardModel.shared, c = ClipboardController.shared
+        return HStack(spacing: Space.xs) {
+            if model.deleted != nil {
+                Text("Deleted").font(.system(size: 12)).foregroundStyle(Ink.secondary).padding(.leading, Space.s)
+                BoardAction(title: "Undo", keys: "⌘Z") { model.undoDelete() }
+            } else if let toast = model.toast {
+                Label(toast, systemImage: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.focus).padding(.leading, Space.s)
+            }
+            Spacer()
+            if let item {
+                BoardAction(title: "Delete", keys: "⌘⌫") { model.delete(item) }
+                BoardAction(title: item.pinned ? "Unpin" : "Pin", keys: "⌘P") { model.togglePin(item) }
+                BoardAction(title: "Copy", keys: "⌘↩") { c.copyOnly(item) }
+                BoardAction(title: model.pasteInto.map { "Paste into \($0)" } ?? "Paste", keys: "↩", main: true) { c.paste(item) }
+            }
         }
+        .lineLimit(1)
+        .padding(.horizontal, Space.m).frame(height: 48).background(WindowDragArea())
     }
 }
 
-/// The little clip at the top of the board.
-private struct BoardClip: View {
+/// A button that also teaches its key.
+private struct BoardAction: View {
+    var title: String
+    var keys: String
+    var main = false
+    var action: () -> Void
+    @State private var hover = false
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(LinearGradient(colors: [Color(white: 0.62), Color(white: 0.32), Color(white: 0.22)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(LinearGradient(colors: [Color.white.opacity(0.7), Color.white.opacity(0.1)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
-                .frame(width: 112, height: 26)
-            Capsule().fill(Color.black.opacity(0.55)).frame(width: 46, height: 6)
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5).offset(y: 0.5))
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Text(title).font(.system(size: 12.5, weight: main ? .semibold : .medium)).frame(maxWidth: 210).fixedSize(horizontal: true, vertical: false)
+                Text(keys).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(main ? Color.black.opacity(0.55) : Ink.secondary).fixedSize()
+            }
+            .foregroundStyle(main ? Color.black : Ink.primary)
+            .padding(.horizontal, 11).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(main ? (hover ? 1 : 0.92) : (hover ? 0.12 : 0))))
+            .contentShape(Rectangle())
         }
-        .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
-        .accessibilityHidden(true)
+        .buttonStyle(PressScaleStyle())
+        .onHover { hover = $0 }
+        .accessibilityLabel(title)
+    }
+}
+
+private struct ClipMenu: View {
+    let item: ClipItem
+    var body: some View {
+        let model = ClipboardModel.shared
+        Button("Paste") { ClipboardController.shared.paste(item) }
+        Button("Copy") { ClipboardController.shared.copyOnly(item) }
+        Button(item.pinned ? "Unpin" : "Pin") { model.togglePin(item) }
+        if let words = item.words, !words.isEmpty { Button("Copy Text in Image") { model.copyWords(item) } }
+        if item.kind == .link, let url = URL(string: item.text) { Button("Open Link") { NSWorkspace.shared.open(url) } }
+        if item.kind == .file { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(item.filePaths.map { URL(fileURLWithPath: $0) }) } }
+        Divider()
+        Button("Delete") { model.delete(item) }
     }
 }
 
@@ -157,134 +184,146 @@ private struct FilterBar: View {
     @Namespace private var ns
     var body: some View {
         let model = ClipboardModel.shared
-        HStack(spacing: 2) {
+        HStack(spacing: Space.xs) {
             ForEach(ClipFilter.allCases) { f in
-                Button { withAnimation(Motion.snappy) { model.filter = f; model.selection = 0 } } label: {
-                    Text(f.title).font(.system(size: 11.5, weight: .semibold)).fixedSize()
-                        .foregroundStyle(model.filter == f ? Color.black : Ink.secondary)
-                        .padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: 24)
-                        .background { if model.filter == f { Capsule().fill(Color.white.opacity(0.92)).matchedGeometryEffect(id: "filter", in: ns) } }
+                let on = model.filter == f
+                Button { withAnimation(Motion.pick(Motion.snappy)) { model.filter = f; model.selection = 0 } } label: {
+                    Text(f.title).font(.system(size: 12.5, weight: .medium)).fixedSize()
+                        .foregroundStyle(on ? Color.black : Ink.secondary)
+                        .padding(.horizontal, 11).frame(height: 26)
+                        .background { if on { Capsule().fill(Color.white.opacity(0.92)).matchedGeometryEffect(id: "filter", in: ns) } }
                         .contentShape(Capsule())
                 }
                 .buttonStyle(PressScaleStyle())
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
+            Spacer()
         }
-        .padding(2)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
     }
 }
 
-private struct KeyHint: View {
-    var keys: String
-    var label: String
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(keys).font(.system(size: 10, weight: .semibold, design: .rounded))
-                .padding(.horizontal, 5).frame(minWidth: 17, minHeight: 16)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.1)))
-            Text(label).font(.system(size: 10.5))
-        }
-        .foregroundStyle(Ink.tertiary)
-    }
-}
+// MARK: - Row
 
 struct ClipRow: View {
     let item: ClipItem
     let index: Int
     let selected: Bool
     @State private var hover = false
-    @State private var appeared = false
+    @State private var rest: Task<Void, Never>?
+
+    static func label(_ item: ClipItem) -> String {
+        switch item.kind {
+        case .link:
+            guard let u = URL(string: item.text), let host = u.host else { return item.text }
+            return host.replacingOccurrences(of: "www.", with: "") + (u.path == "/" ? "" : u.path)
+        case .image: return item.words?.split(separator: "\n").first.map(String.init) ?? item.text
+        default: return item.text.prefix(200).split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? item.text
+        }
+    }
 
     var body: some View {
-        HStack(alignment: selected && item.kind == .text ? .top : .center, spacing: Space.m) {
+        HStack(spacing: 10) {
             thumbnail
-            VStack(alignment: .leading, spacing: 3) {
-                primary
-                HStack(spacing: 5) {
-                    AppBadge(bundleID: item.appBundleID)
-                    Text(item.title).foregroundStyle(item.kind == .color ? Ink.tertiary : item.tint.opacity(0.9))
-                    Text("·").foregroundStyle(Ink.quaternary)
-                    Text(item.date, format: .relative(presentation: .numeric, unitsStyle: .narrow)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Self.label(item)).font(.system(size: 13.5)).lineLimit(1).truncationMode(item.kind == .file ? .middle : .tail)
+                HStack(spacing: 4) {
+                    if let icon = item.appBundleID.flatMap(AppIcons.icon) { Image(nsImage: icon).resizable().frame(width: 12, height: 12) }
+                    Text(-item.date.timeIntervalSinceNow < 60 ? "Just now" : item.date.formatted(date: .omitted, time: .shortened))
                 }
-                .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.tertiary)
+                .font(.system(size: 11)).foregroundStyle(Ink.secondary)
             }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 4) {
-                if item.pinned { Image(systemName: "pin.fill").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Ink.alarm) }
-                if index < 9 {
-                    Text("⌘\(index + 1)").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(selected ? Ink.secondary : Ink.quaternary)
-                }
-            }
+            Spacer(minLength: 0)
+            if item.pinned { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Ink.alarm).accessibilityLabel("Pinned") }
+            if ClipboardModel.shared.copied == item.id {
+                Label("Copied", systemImage: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.focus).transition(.scale(scale: 0.8).combined(with: .opacity))
+            } else if index < 9 { Text("⌘\(index + 1)").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(selected ? Ink.secondary : Ink.tertiary) }
         }
-        .padding(.horizontal, 10).padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(selected ? 0.13 : (hover ? 0.06 : 0)))
-        )
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(selected ? 0.1 : 0), lineWidth: 0.5))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .onHover { hover = $0 }
-        .animation(Motion.snappy, value: selected)
-        .animation(.easeOut(duration: 0.12), value: hover)
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 8)
-        .onAppear {
-            withAnimation(Motion.pick(.spring(response: 0.38, dampingFraction: 0.85).delay(Double(min(index, 10)) * 0.02))) { appeared = true }
+        .padding(.horizontal, 10).frame(height: 48)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(selected ? 0.15 : hover ? 0.06 : 0)))
+        .contentShape(Rectangle())
+        .onHover { inside in
+            hover = inside
+            rest?.cancel()
+            // A short rest, so crossing the list on the way to the preview doesn't change it.
+            if inside { rest = Task { try? await Task.sleep(for: .milliseconds(90)); if !Task.isCancelled { ClipboardModel.shared.hover(index) } } }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.title): \(item.text)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.title), \(item.text.prefix(200))\(item.pinned ? ", pinned" : "")")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint("Copies it")
+        .accessibilityAction { ClipboardController.shared.copyOnly(item) }
     }
 
-    @ViewBuilder private var thumbnail: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        Group {
+    private var thumbnail: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return Group {
             switch item.kind {
             case .image:
-                if let img = ClipboardModel.shared.image(for: item) { Image(nsImage: img).resizable().scaledToFill() }
+                if let img = ClipboardModel.shared.thumb(for: item) { Image(nsImage: img).resizable().scaledToFill() }
                 else { Image(systemName: "photo").foregroundStyle(item.tint) }
-            case .color:
-                shape.fill(item.tint)
-            case .file:
-                Image(nsImage: NSWorkspace.shared.icon(forFile: item.filePaths.first ?? "/")).resizable().padding(2)
-            case .link:
-                Image(systemName: "globe").font(.system(size: 15, weight: .medium)).foregroundStyle(item.tint)
-            case .text:
-                Image(systemName: "text.alignleft").font(.system(size: 13, weight: .semibold)).foregroundStyle(item.tint)
+            case .color: item.tint
+            case .file: Image(nsImage: NSWorkspace.shared.icon(forFile: item.filePaths.first ?? "/")).resizable()
+            case .link: Image(systemName: "link").font(.system(size: 13, weight: .medium)).foregroundStyle(item.tint)
+            case .text: Image(systemName: "text.alignleft").font(.system(size: 13, weight: .medium)).foregroundStyle(item.tint)
             }
         }
-        .frame(width: 38, height: 38)
-        .background(shape.fill(item.kind == .color || item.kind == .file ? Color.clear : item.tint.opacity(0.14)))
+        .frame(width: 32, height: 32)
+        .background(shape.fill(item.kind == .text || item.kind == .link ? item.tint.opacity(0.14) : .clear))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
-    }
-
-    @ViewBuilder private var primary: some View {
-        switch item.kind {
-        case .text:
-            Text(item.text).font(.system(size: 13)).lineLimit(selected ? 5 : 1).lineSpacing(1.5)
-                .fixedSize(horizontal: false, vertical: true)
-        case .link:
-            HStack(spacing: 4) {
-                Text(URL(string: item.text)?.host?.replacingOccurrences(of: "www.", with: "") ?? item.text).font(.system(size: 13, weight: .semibold))
-                Text(URL(string: item.text)?.path ?? "").font(.system(size: 12)).foregroundStyle(Ink.tertiary)
-            }
-            .lineLimit(1)
-        case .color:
-            Text(item.text).font(.system(size: 13, weight: .semibold, design: .monospaced))
-        case .image:
-            Text(item.text).font(.system(size: 13, weight: .medium)).lineLimit(1)
-        case .file:
-            Text(item.text).font(.system(size: 13, weight: .medium)).lineLimit(selected ? 3 : 1)
-        }
     }
 }
 
-private struct AppBadge: View {
-    let bundleID: String?
+// MARK: - Preview
+
+private struct ClipPreview: View {
+    let item: ClipItem
+    private let isCode: Bool
+    init(item: ClipItem) { self.item = item; isCode = item.kind == .text && TextLook.isCode(item.text) }
     var body: some View {
-        if let bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 13, height: 13)
+        VStack(spacing: 0) {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            Rectangle().fill(Ink.hairline).frame(height: 1).padding(.horizontal, Space.l)
+            HStack(spacing: 6) {
+                if let id = item.appBundleID, let icon = AppIcons.icon(id) {
+                    Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+                    Text(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent ?? "")
+                }
+                Spacer()
+                Text(detail).foregroundStyle(Ink.secondary)
+            }
+            .font(.system(size: 12)).lineLimit(1)
+            .padding(.horizontal, Space.l).frame(height: 38).background(WindowDragArea())
+        }
+    }
+
+    private var detail: String {
+        let when = item.date.formatted(.relative(presentation: .named))
+        switch item.kind {
+        case .text:
+            let words = item.text.split { $0.isWhitespace || $0.isNewline }.count
+            return "\(words) \(words == 1 ? "word" : "words") · \(when)"
+        case .image: return item.text.replacingOccurrences(of: "Image ", with: "") + " · \(when)"
+        default: return when
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch item.kind {
+        case .text:
+            ScrollView {
+                Text(item.text).font(isCode ? .system(size: 12.5, design: .monospaced) : .system(size: 14)).lineSpacing(3).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .topLeading).padding(Space.l)
+            }
+        case .image:
+            if let img = ClipboardModel.shared.image(for: item) {
+                Image(nsImage: img).resizable().scaledToFit()
+                    .frame(maxWidth: img.size.width, maxHeight: img.size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)).padding(Space.l)
+                    .accessibilityLabel(item.words ?? "Copied picture")
+            } else { Image(systemName: "photo").font(.system(size: 40, weight: .light)).foregroundStyle(Ink.secondary) }
+        case .color: ColourCard(item: item)
+        case .link: LinkCard(item: item)
+        case .file: FileCard(item: item)
         }
     }
 }

@@ -16,8 +16,24 @@ import QuickLookUI
 
 final class IslandPanel: NSPanel {
     var onEscape: (() -> Void)?
-    override var canBecomeKey: Bool { true }
+    private var yielding = false
+    override var canBecomeKey: Bool { !yielding }
     override var canBecomeMain: Bool { false }
+    private static let taker: NSPanel = {
+        final class Taker: NSPanel { override var canBecomeKey: Bool { true } }
+        let p = Taker(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.alphaValue = 0; p.ignoresMouseEvents = true; p.hidesOnDeactivate = false; p.isReleasedWhenClosed = false
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        return p
+    }()
+    /// Gives the keyboard back to the app in front. AppKit only lets go of it when the window
+    /// holding it leaves the screen, so an invisible one takes it and leaves; the island never does.
+    func yieldKeyboard() {
+        guard isKeyWindow else { return }
+        yielding = true
+        Self.taker.makeKeyAndOrderFront(nil); Self.taker.orderOut(nil)
+        yielding = false
+    }
     override func cancelOperation(_ sender: Any?) { onEscape?() }
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { panel.dataSource = Activities.shared }
@@ -71,7 +87,8 @@ final class IslandController {
         screen = NSScreen.main ?? NSScreen.screens[0]
         panel = IslandPanel(contentRect: NSRect(origin: .zero, size: canvas), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        spansFullscreen = P.alwaysVisible
+        panel.collectionBehavior = Self.behavior(spansFullscreen)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -94,6 +111,7 @@ final class IslandController {
         installMonitors()
         installObservers()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { IslandController.shared?.scheduleFullscreenCheck() }
+        LivingLight.shared.prepare()
     }
 
     // MARK: geometry
@@ -134,6 +152,12 @@ final class IslandController {
         return CGRect(x: centerX - size.width / 2, y: screen.frame.maxY - top - size.height, width: size.width, height: size.height)
     }
 
+    // What the living light needs to know.
+    var lightScreen: NSScreen { screen }
+    var lightPill: CGRect { pillRect.insetBy(dx: model.flare, dy: 0) }   // the straight sides, without the flared top
+    var fullscreenForLight: Bool { fullscreen }
+    var quietForLight: Bool { fullscreen || locked || CGDisplayIsAsleep(Self.displayID(screen)) != 0 }
+
     private func localPillRect() -> CGRect {
         let size = model.targetSize, top = model.topInset
         let x = (canvas.width - size.width) / 2
@@ -152,6 +176,7 @@ final class IslandController {
     }
 
     private func pointerMoved() {
+        LivingLight.shared.failsafe()
         guard !locked else { return }
         let p = NSEvent.mouseLocation
         var rect = pillRect.insetBy(dx: -4, dy: -4)
@@ -180,7 +205,7 @@ final class IslandController {
                     self.expand(pinned: false)
                 }
                 expandWork?.cancel(); expandWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + (model.displayMode == .peek ? 0.08 : 0.16), execute: work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + (model.displayMode == .peek ? 0.05 : 0.1), execute: work)
             }
         } else {
             stopPolling()
@@ -217,27 +242,33 @@ final class IslandController {
         if model.mode != .expanded {
             // Open on whatever matters right now, unless the person just picked a tab.
             if !model.userChoseTab {
-                let tab = model.peek == .device ? IslandTab.devices : (model.peek == .activity ? .today : model.relevantTab)
+                var tab = model.peek == .device ? IslandTab.devices : (model.peek == .activity ? .today : model.relevantTab)
+                if model.peek == nil, tab != .today, Help.announce() { tab = .help }
                 if model.tab != tab { model.tab = tab }
             }
             model.clearPeek()
             LiveCenter.shared.dismissVisible()
-            withAnimation(Motion.pick(Motion.grow)) { model.mode = .expanded }
+            withAnimation(Motion.pick(Motion.grow)) { model.mode = .expanded; if model.tab != .help { Tips.shared.consider() } }
             haptic(.levelChange)
         }
         if pinned { model.pinned = true }
         panel.ignoresMouseEvents = false
         setFullscreenHidden(false)
+        if !panel.isOnActiveSpace { revealOverFullscreen() }
     }
 
     func open(_ tab: IslandTab, pinned: Bool = true) {
         model.tab = tab
         model.userChoseTab = true
         expand(pinned: pinned)
-        if pinned && (tab == .note || tab == .focus || tab == .today) { panel.makeKey() }
+        if pinned && (tab == .focus || tab == .today) { panel.makeKey() }
     }
 
-    func toggle() { model.mode == .expanded ? collapse() : open(model.tab) }
+    func toggle() {
+        if model.mode == .expanded { return collapse() }
+        if Help.announce() { return open(.help) }
+        open(model.tab == .help ? model.relevantTab : model.tab)
+    }
 
     func collapse() {
         expandWork?.cancel(); collapseWork?.cancel()
@@ -247,15 +278,10 @@ final class IslandController {
             model.mode = .compact
             model.pinned = false
         }
+        Tips.shared.hide(); Help.closed()
         model.userChoseTab = false
         suppressHoverUntil = Date().addingTimeInterval(0.5)
-        if wasKey {
-            // Hand keyboard focus back to whatever the person was using.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                guard let self, self.model.mode != .expanded else { return }
-                self.panel.orderOut(nil); self.panel.orderFrontRegardless()
-            }
-        }
+        if wasKey { panel.yieldKeyboard() }
         if !inside { panel.ignoresMouseEvents = true }
     }
 
@@ -263,7 +289,7 @@ final class IslandController {
 
     private func scroll(_ event: NSEvent) {
         guard P.gestures, event.momentumPhase.isEmpty else { return }
-        if model.mode == .expanded && (model.tab == .note || model.tab == .shelf || model.tab == .today || model.tab == .devices) { return }
+        if model.mode == .expanded && (model.tab == .recent || model.tab == .shelf || model.tab == .today || model.tab == .devices) { return }
         if event.phase == .began || event.phase == .mayBegin { scrollX = 0; scrollY = 0; scrollConsumed = false }
         if event.phase == .ended || event.phase == .cancelled {
             withAnimation(Motion.pick(Motion.smooth)) { model.nudge = 0 }
@@ -277,7 +303,7 @@ final class IslandController {
             let pull = scrollX * 18 / (18 + abs(scrollX) * 0.35)
             model.nudge = pull
             if abs(scrollX) > 70 {
-                scrollConsumed = true
+                scrollConsumed = true; Tips.used("swipe")
                 if scrollX < 0 { MediaEngine.shared.next() } else { MediaEngine.shared.previous() }
                 haptic(.alignment)
                 withAnimation(Motion.pick(Motion.morph)) { model.nudge = 0 }
@@ -305,14 +331,20 @@ final class IslandController {
             IslandController.shared?.layout(); MediaEngine.shared.retry()
             IslandController.shared?.scheduleFullscreenCheck()
         }
+        // The display went dark without locking (or before it locks): veil it now, lift it on wake.
+        add(ws, NSWorkspace.screensDidSleepNotification) { LivingLight.shared.cover() }
+        add(ws, NSWorkspace.screensDidWakeNotification) {
+            if !LockCards.isLocked { LivingLight.shared.uncover() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { MainActor.assumeIsolated { LivingLight.shared.failsafe() } }
+        }
         add(dnc, Notification.Name("com.apple.screenIsLocked")) { IslandController.shared?.setLocked(true) }
         add(dnc, Notification.Name("com.apple.screenIsUnlocked")) { IslandController.shared?.setLocked(false) }
     }
 
     private func setLocked(_ value: Bool) {
         locked = value
-        if value { collapse(); panel.orderOut(nil) }
-        else { layout(); panel.orderFrontRegardless() }
+        if value { collapse(); panel.orderOut(nil); LivingLight.shared.cover() }
+        else { layout(); LivingLight.shared.uncover(); panel.orderFrontRegardless() }
         LockCards.shared.reconcile()
     }
 
@@ -370,6 +402,7 @@ final class IslandController {
         let alwaysHidesMenuBar = UserDefaults(suiteName: UserDefaults.globalDomain)?.bool(forKey: "_HIHideMenuBar") ?? false
         let fs = coveredFully || (!menuBarShowing && coveredTop && !alwaysHidesMenuBar)
         fullscreen = fs
+        if P.alwaysVisible { setSpansFullscreen(true) }
         // Never hide it out from under the pointer.
         setFullscreenHidden(fs && !P.alwaysVisible && model.mode != .expanded && !inside)
     }
@@ -377,15 +410,88 @@ final class IslandController {
     private func setFullscreenHidden(_ hide: Bool) {
         guard hide != hiddenForFullscreen else { return }
         hiddenForFullscreen = hide
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.reduceMotion ? 0 : 0.18
-            panel.animator().alphaValue = hide ? 0 : 1
+        if !spansFullscreen && !panel.isOnActiveSpace {
+            // A full-screen Space the island isn't part of: nothing to hide, and it only comes when asked for.
+            if !hide && fullscreen { revealOverFullscreen() }
+            return
         }
+        fade(to: hide ? 0 : 1) { [weak self] in
+            guard let self, self.hiddenForFullscreen else { return }
+            // Out of sight, so step out of this Space. The island then waits on the desktop,
+            // fully drawn, and is already there while the desktop slides in.
+            self.setSpansFullscreen(false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                if self.hiddenForFullscreen, !self.panel.isOnActiveSpace { self.panel.alphaValue = 1 }
+            }
+        }
+    }
+
+    private func fade(to alpha: CGFloat, then done: @escaping @MainActor () -> Void = {}) {
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = Motion.reduceMotion ? 0 : 0.18
+            panel.animator().alphaValue = alpha
+        }, completionHandler: { MainActor.assumeIsolated { done() } })
+    }
+
+    private var spansFullscreen = false
+    private static func behavior(_ spans: Bool) -> NSWindow.CollectionBehavior {
+        [.canJoinAllSpaces, .stationary, .ignoresCycle, spans ? .fullScreenAuxiliary : .fullScreenNone]
+    }
+    /// macOS ignores a direct switch between the two. Going by way of a single Space, for a moment, works
+    /// without taking the window off screen. Call it while the island can't be seen.
+    private func setSpansFullscreen(_ on: Bool) {
+        guard on != spansFullscreen else { return }
+        spansFullscreen = on
+        panel.collectionBehavior = on ? [.moveToActiveSpace, .fullScreenAuxiliary] : [.fullScreenNone]
+        if on && !locked { panel.orderFrontRegardless() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (on ? 0.03 : 0.1)) { [weak self] in
+            guard let self, self.spansFullscreen == on else { return }
+            self.panel.collectionBehavior = Self.behavior(on)
+            if on && !self.locked { self.panel.orderFrontRegardless() }
+        }
+    }
+    private func revealOverFullscreen() {
+        hiddenForFullscreen = false
+        guard !spansFullscreen else { return }
+        panel.alphaValue = 0
+        setSpansFullscreen(true)
+        fade(to: 1)
     }
 
     // MARK: debug snapshots (developer builds: `defaults write app.veylit.mac debugURLs -bool YES`)
 
-    var debugState: String { "fullscreen=\(fullscreen) hidden=\(hiddenForFullscreen) alpha=\(panel.alphaValue) inside=\(inside) playing=\(MediaModel.shared.playing) elapsed=\(String(format: "%.1f", MediaModel.shared.elapsed()))" }
+    var debugState: String { "fullscreen=\(fullscreen) hidden=\(hiddenForFullscreen) spans=\(spansFullscreen) here=\(panel.isOnActiveSpace) alpha=\(panel.alphaValue) inside=\(inside) playing=\(MediaModel.shared.playing) elapsed=\(String(format: "%.1f", MediaModel.shared.elapsed()))" }
+
+    /// The very first open has to load fonts, symbols and controls, which showed as a hitch.
+    /// Laying the open island out once, and closing it again before anything reaches the screen, gets that done early.
+    func warmUp() {
+        guard model.mode == .compact, !model.hovering, model.tab != .drop else { return }
+        var still = Transaction(); still.disablesAnimations = true
+        withTransaction(still) { model.mode = .expanded }
+        host.layoutSubtreeIfNeeded()
+        withTransaction(still) { model.mode = .compact }
+        host.layoutSubtreeIfNeeded()
+    }
+
+    /// How long the main thread is busy opening each tab, and searching the clipboard.
+    func bench() -> String {
+        func ms(_ n: Int, _ before: () -> Void = {}, _ work: () -> Void) -> String {
+            var all: [Double] = []
+            for _ in 0..<n { before(); let t = CACurrentMediaTime(); work(); all.append((CACurrentMediaTime() - t) * 1000) }
+            let first = all[0]; all.sort()
+            return String(format: "first %.1f  median %.1f  worst %.1f ms", first, all[n / 2], all[n - 1])
+        }
+        func draw() { host.layoutSubtreeIfNeeded(); host.displayIfNeeded(); CATransaction.flush() }
+        var out = ""
+        for tab in IslandTab.allCases {
+            out += "\(tab.title): " + ms(15, { model.mode = .compact; model.tab = tab; draw() }, { model.mode = .expanded; draw() }) + "\n"
+        }
+        model.mode = .compact
+        let clips = ClipboardModel.shared, was = clips.query
+        out += "Clipboard search (\(clips.items.count) items): " + ms(15, { clips.query = clips.query == "the" ? "th" : "the" }, { for _ in 0..<3 { _ = clips.filtered } })
+        clips.query = was
+        return out
+    }
 
     func snapshot(to path: String) {
         host.layoutSubtreeIfNeeded()

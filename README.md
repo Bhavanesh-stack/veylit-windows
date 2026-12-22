@@ -66,13 +66,14 @@ turn this off or check by hand in **Settings › About**.
 | **Today** | Your next meeting with a countdown and a one-click **Join** (Zoom, Meet, Teams, Webex), iPhone Live Activities, alarms and the latest alert, all in one place. |
 | **iPhone Live Activities** | Rides, deliveries and scores that macOS shows from your iPhone appear in the island. Shortcuts can push their own with `veylit://activity`. |
 | **AirPods & Bluetooth** | Connect your AirPods and the island shows left, right and case battery rings. Click the battery for every device, with one-click connect. |
-| **Clipboard history** | ⌃⌥V opens a floating glass tray of everything you've copied: text, links, colours, images, files. Arrow keys, ↩ to paste, type to search, ⌘P to pin. |
+| **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. Drag the window anywhere; click outside to close it. |
+| **Undo** | Close an app or move, rename or trash a file by mistake? ⌃⌥Z brings it back, or pick it in the Undo tab. |
 | **Automatic privacy** | Screen sharing, presenting or (optionally) your camera turns Privacy on by itself, so titles, notes and clips stay hidden, then turns it off afterwards. |
 | **Lock Screen** | A glass now-playing card on the lock screen with play/pause and skip, or your focus timer or alarm when nothing's playing. |
 | **Focus** | 15/25/50-minute or custom sessions with a progress ring in the menu bar, pause, +5 min, and optional keep-awake. |
 | **Drop** | Send files to Windows PCs with no app on the PC. Veylit speaks Windows' built-in Nearby sharing, so the PC shows its own Accept button. Drag files to the island, let go on **Drop**, pick the PC. Encrypted, straight over your network (or Bluetooth), with live speed and progress in the island. Also: download links with a QR code for any browser, and Bluetooth file transfer to paired PCs. [How it works](docs/VEYLIT-DROP.md). |
 | **Shelf** | Drop files on the island and pick them up anywhere. Preview, open, AirDrop. Originals never move. |
-| **Quick Note** | One always-saved note. Pin its first line to the island as today's task. |
+| **Floating note** | ⌃⌥N opens a small note over anything, full-screen apps too. Type or paste a picture. It can save to Apple Notes, and a side panel opens your existing notes. |
 | **HUDs** | Volume, brightness and charging appear in the island as they change. |
 
 **Three styles:** *Notch* (black and flush, like the camera housing), *Liquid Glass* (black at rest, glass when open) and *Floating* (a glass capsule that hovers below the edge).
@@ -84,7 +85,7 @@ turn this off or check by hand in **Settings › About**.
 - **Peeks.** A new song or a meeting reminder briefly grows out of the island, then tucks itself away.
 - **Hover to open, click to keep it open,** Esc or click away to close. It opens on whatever matters
   right now: the meeting about to start, the ride arriving, the song playing.
-- **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥N note · ⌃⌥P privacy mode.
+- **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. The ? in the island lists them all, with the gestures.
 - **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing.
 
 ## Performance
@@ -131,9 +132,10 @@ updater with an Ed25519 key (`scripts/sign_update.swift`); its public half is in
 | `src/Models.swift` | Island, media, system and calendar models; island sizing |
 | `src/Island.swift` | The island window, positioning, hover, gestures, full-screen handling |
 | `src/IslandViews.swift` | Compact, peek and expanded views, header and tabs |
-| `src/Cards.swift` | Now Playing, Today, Focus, Shelf and Note cards |
+| `src/Cards.swift` | Now Playing, Today, Focus and Shelf cards |
 | `src/Devices.swift` | AirPods and Bluetooth devices, battery rings, Devices card |
-| `src/Clipboard.swift` | Clipboard history, the floating tray and its keyboard handling |
+| `src/Clipboard.swift`, `ClipboardBoard.swift` | Clipboard history, its window and keyboard handling |
+| `src/Notes.swift`, `NoteWindow.swift` | Floating notes, saving to Apple Notes, the note window |
 | `src/Privacy.swift` | Automatic privacy mode |
 | `src/IPhoneActivities.swift` | iPhone Live Activities bridge |
 | `src/AudioOutputs.swift` | Output device list and switching |
@@ -164,10 +166,14 @@ open "veylit://debug/snapshot?mode=expanded&tab=media&path=/tmp/island.png"
 
 ## Privacy
 
-Veylit runs on your Mac. Your music, calendar, clipboard, files and devices never leave it.
+Veylit runs on your Mac. Your music, calendar, clipboard history, files and devices are never uploaded.
 
-Two things do go out:
+Three things do go out:
 
+- **Link previews**, when you select a copied link in the clipboard window: Veylit visits that link to show
+  the page or play a few seconds of the video, so the site sees a visit from your Mac. It uses a throwaway
+  session with no cookies or sign-ins, and waits for your click on links that look private (sign-in, reset,
+  invites, long codes). Turn it off in **Settings › Clipboard › Preview copied links**.
 - **Update check**, once a day: a plain request to GitHub's public API for the latest release.
 - **Anonymous count**, at most once a day: so we know how many Macs actually run Veylit. It sends
   a random install ID (hashed on your Mac, hashed again by the receiver), the event (`firstLaunch`,

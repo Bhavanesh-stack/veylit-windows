@@ -6,7 +6,7 @@ import SwiftUI
 import ServiceManagement
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, island, media, today, devices, drop, clipboard, privacy, lockScreen, about
+    case general, island, media, today, devices, drop, clipboard, notes, privacy, lockScreen, about
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -16,7 +16,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .today: return "Today & Alerts"
         case .devices: return "Devices"
         case .drop: return "Drop"
-        case .clipboard: return "Clipboard"
+        case .clipboard: return "Clipboard & Undo"
+        case .notes: return "Notes"
         case .privacy: return "Privacy"
         case .lockScreen: return "Lock Screen"
         case .about: return "About"
@@ -31,6 +32,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .devices: return "headphones"
         case .drop: return "paperplane.fill"
         case .clipboard: return "doc.on.clipboard.fill"
+        case .notes: return "square.and.pencil"
         case .privacy: return "hand.raised.fill"
         case .lockScreen: return "lock.fill"
         case .about: return "info.circle.fill"
@@ -45,6 +47,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .devices: return .blue
         case .drop: return .cyan
         case .clipboard: return .orange
+        case .notes: return .yellow
         case .privacy: return .indigo
         case .lockScreen: return .purple
         case .about: return .gray
@@ -59,7 +62,7 @@ struct SettingsRoot: View {
         NavigationSplitView {
             List(selection: $pane) {
                 Section { ForEach([SettingsPane.general, .island]) { row($0) } }
-                Section { ForEach([SettingsPane.media, .today, .devices, .drop, .clipboard]) { row($0) } }
+                Section { ForEach([SettingsPane.media, .today, .devices, .drop, .clipboard, .notes]) { row($0) } }
                 Section { ForEach([SettingsPane.privacy, .lockScreen, .about]) { row($0) } }
             }
             .listStyle(.sidebar)
@@ -74,6 +77,7 @@ struct SettingsRoot: View {
                 case .devices: DevicesPane()
                 case .drop: DropPane()
                 case .clipboard: ClipboardPane()
+                case .notes: NotesPane()
                 case .privacy: PrivacyPane()
                 case .lockScreen: LockPane()
                 case .about: AboutPane()
@@ -171,7 +175,8 @@ private struct GeneralPane: View {
             Section("Keyboard") {
                 LabeledContent("Open or close the island") { Text("⌃⌥Space").monospaced() }
                 LabeledContent("Clipboard history") { Text("⌃⌥V").monospaced() }
-                LabeledContent("Quick note") { Text("⌃⌥N").monospaced() }
+                LabeledContent("Undo the last thing you closed or moved") { Text("⌃⌥Z").monospaced() }
+                LabeledContent("Floating note") { Text("⌃⌥N").monospaced() }
                 LabeledContent("Privacy mode") { Text("⌃⌥P").monospaced() }
             }
         }
@@ -186,6 +191,13 @@ private struct IslandPane: View {
     @AppStorage("idleClock") private var clock = false
     @AppStorage("trackPeek") private var peek = true
     @AppStorage("gestures") private var gestures = true
+    @AppStorage("livingLight") private var light = true
+    @AppStorage("livingLightPower") private var lightPower = true
+    @AppStorage("livingLightWake") private var lightWake = true
+    @AppStorage("livingLightMoments") private var lightMoments = true
+    @AppStorage("idleMeeting") private var meeting = true
+    @AppStorage("tips") private var tips = true
+    @AppStorage("wakeStyle") private var wakeStyle = WakeStyle.silk.rawValue
     @State private var style = P.style
     var body: some View {
         Form {
@@ -206,6 +218,30 @@ private struct IslandPane: View {
                 Toggle("Open when the pointer rests on it", isOn: $hover)
                 Toggle("Peek when a new song starts", isOn: $peek)
                 Toggle("Two-finger swipes (skip songs, open, close)", isOn: $gestures)
+                Toggle("Show the next meeting when it's within half an hour", isOn: $meeting)
+                Toggle("Show a tip now and then", isOn: $tips)
+            }
+            Section("Living light") {
+                Toggle("Let the screen react to your Mac", isOn: $light)
+                    .onChange(of: light) { _, on in if on { LivingLight.shared.prepare() } else { LivingLight.shared.finish() } }
+                if light {
+                    Toggle("Plugging in and unplugging", isOn: $lightPower)
+                    Toggle("Waking and unlocking", isOn: $lightWake)
+                    if lightWake {
+                        Picker("Wake animation", selection: $wakeStyle) {
+                            ForEach(WakeStyle.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) }
+                            Divider()
+                            Text("Take turns").tag("rotate")
+                        }
+                    }
+                    Toggle("Headphones connecting and low battery", isOn: $lightMoments)
+                    HStack {
+                        Button("Preview charging") { LivingLight.shared.previewPower() }.disabled(!lightPower)
+                        Button("Preview waking") { LivingLight.shared.previewWake() }.disabled(!lightWake)
+                    }
+                }
+                Text("Light runs from your charger into the island, and the dark clears when you come back. Charging stays out of full-screen apps. Reduce Motion swaps both for a soft glow.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Macs without a notch") {
                 Toggle("Show the time when nothing's happening", isOn: $clock)
@@ -371,19 +407,62 @@ private struct DevicesPane: View {
 
 private struct ClipboardPane: View {
     @AppStorage("clipboardHistory") private var enabled = true
+    @AppStorage("clipWords") private var words = true
+    @AppStorage("clipLinkPreviews") private var previews = true
+    @AppStorage("undoHistory") private var undo = true
+    @AppStorage("historyHours") private var hours = 24.0
     var body: some View {
         Form {
-            Section { PaneHeader(pane: .clipboard, detail: "Press ⌃⌥V for everything you've copied. Arrow keys to choose, Return to paste, type to search.") }
+            Section { PaneHeader(pane: .clipboard, detail: "What you copied, closed and moved, ready to bring back. ⌃⌥V opens your copies. The Undo tab in the island has the rest.") }
             Section {
                 Toggle("Keep clipboard history", isOn: $enabled)
-                Button("Open Clipboard History") { ClipboardController.shared.show() }
+                Toggle("Find words inside copied images", isOn: $words).disabled(!enabled)
+                Toggle("Preview copied links", isOn: $previews).disabled(!enabled)
+                Button("Open Clipboard History (⌃⌥V)") { ClipboardController.shared.show() }
                 AccessibilityRow(reason: "Lets Veylit paste for you. Without it, clips are copied and you press ⌘V.")
+            } header: { Text("Copies") } footer: {
+                Text("When you select a copied link, Veylit visits it to show the page or play a few quiet seconds of the video. It never signs in, keeps no cookies, and waits for your click on links that look private.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                LabeledContent("Saved clips") { Text("\(ClipboardModel.shared.items.count)").foregroundStyle(.secondary) }
-                Button("Clear History…", role: .destructive) { ClipboardModel.shared.clear(keepPinned: true) }
+                Toggle("Remember what I close and move", isOn: $undo).onChange(of: undo) { _, _ in RecentsModel.shared.sync() }
+            } header: { Text("Undo") } footer: {
+                Text("⌃⌥Z reopens the last app you quit, or puts back the last file you moved, renamed or trashed in Finder. It works for your Desktop, Documents, Downloads, Pictures, Music, Movies and iCloud Drive.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Picker("Keep for", selection: $hours) { Text("24 hours").tag(24.0); Text("7 days").tag(168.0) }
+                    .onChange(of: hours) { _, _ in RecentsModel.shared.prune(); ClipboardModel.shared.prune() }
+                LabeledContent("Saved now") { Text("\(ClipboardModel.shared.items.count) copies, \(RecentsModel.shared.actions.count) to undo").foregroundStyle(.secondary) }
+                Button("Clear Everything (Keep Pinned)", role: .destructive) { ClipboardModel.shared.clear(keepPinned: true); RecentsModel.shared.clear() }
             } header: { Text("Your history") } footer: {
-                Text("Stored only on this Mac. Passwords from 1Password, Bitwarden, Passwords and anything marked private are never saved, and nothing is recorded while Privacy is on.")
+                Text("Stored only on this Mac. Undo keeps names and places, never what's inside a file. Passwords from 1Password, Bitwarden, Passwords and anything marked private are never saved, and nothing is recorded while Privacy is on. Pinned copies stay until you delete them.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Notes
+
+private struct NotesPane: View {
+    @AppStorage("notesStart") private var start = "new"
+    var body: some View {
+        let m = NotesModel.shared
+        Form {
+            Section { PaneHeader(pane: .notes, detail: "A small floating note you can open over anything. Type, or paste a picture.") }
+            Section {
+                Button("Open a Note (⌃⌥N)") { NoteWindow.shared.show() }
+                Picker("Start with", selection: $start) { Text("A new note").tag("new"); Text("My last note").tag("last") }
+            } footer: {
+                Text("If you close the note and come back within five minutes, you carry on where you were.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Save to Apple Notes", isOn: Binding(get: { m.connected }, set: { $0 ? m.connect() : m.disconnect() }))
+                if m.refused { Button("Allow in System Settings…") { m.openPermission() } }
+            } header: { Text("Apple Notes") } footer: {
+                Text("New notes go to your Notes app, and you can open your existing ones from the side panel. macOS asks once. Notes with checklists, tables, scans or sharing open in Apple Notes instead, so nothing in them is lost. Without this, notes stay in Veylit on this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

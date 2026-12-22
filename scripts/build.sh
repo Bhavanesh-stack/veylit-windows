@@ -74,7 +74,7 @@ echo "==> Code signing"
 if [[ -n "${VEYLIT_SIGN_IDENTITY:-}" ]]; then
   codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP/Contents/Resources/MediaRemoteAdapter.framework"
   codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP/Contents/Resources/MediaRemoteAdapterTestClient"
-  codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP"
+  codesign --force --options runtime --entitlements "$ROOT/assets/Veylit.entitlements" --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP"
 elif security find-identity -p codesigning 2>/dev/null | grep -q "Veylit Self-Signed"; then
   for target in "$APP/Contents/Resources/MediaRemoteAdapter.framework" "$APP/Contents/Resources/MediaRemoteAdapterTestClient" "$APP"; do
     codesign --force --sign "Veylit Self-Signed" --timestamp=none "$target"

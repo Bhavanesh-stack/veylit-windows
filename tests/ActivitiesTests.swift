@@ -129,7 +129,7 @@ Task { @MainActor in
         try? await Task.sleep(nanoseconds: 100_000_000)
     }
     check(model.files.contains(fixture), "file provider loads an actual local URL")
-    IslandModel.shared.tab = .note
+    IslandModel.shared.tab = .today
     IslandModel.shared.tab = .shelf
     check(model.files.contains(fixture), "switching tabs keeps staged files")
     model.remove(fixture)

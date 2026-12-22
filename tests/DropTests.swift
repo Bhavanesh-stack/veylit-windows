@@ -197,6 +197,11 @@ final class SimulatedWindowsPC: @unchecked Sendable {
     var behaviour: Behaviour = .accept
     var blobSize: UInt32 = 102_400
     var pipeline = 1
+    /// What it does with pieces it hasn't asked for yet, and how long its requests take to arrive.
+    enum Early { case refuse, keep, ignore }
+    var early = Early.refuse
+    var requestDelay = 0.0
+    var ignored = 0
     let outDir: URL
     var port: UInt16 { listener.port?.rawValue ?? 0 }
     var receivedNames: [String] = []
@@ -244,6 +249,7 @@ final class SimConnection: @unchecked Sendable {
     var handles: [FileHandle] = []
     var cursor: (file: Int, pos: UInt64) = (0, 0)
     var outstanding = 0
+    var asked: Set<UInt64> = [], kept: [UInt64: [UInt8]] = [:]
     var received: UInt64 = 0
     var total: UInt64 = 0
     var parts: [UInt32: [Int: [UInt8]]] = [:]
@@ -395,6 +401,14 @@ final class SimConnection: @unchecked Sendable {
             if files.allSatisfy({ $0.size == 0 }) { complete() }
         case 4:
             guard case .bytes(let blob)? = set["DataBlob"], let id = set.uint("ContentId"), let pos = set.uint("BlobPosition"), Int(id) < handles.count else { error("bad FetchDataResponse"); return }
+            if asked.remove(pos) == nil && files.count == 1 {
+                switch pc.early {
+                case .refuse: error("a piece nobody asked for")
+                case .keep: kept[pos] = blob
+                case .ignore: pc.ignored += 1
+                }
+                return
+            }
             try handles[Int(id)].seek(toOffset: pos)
             handles[Int(id)].write(Data(blob))
             received += UInt64(blob.count)
@@ -411,9 +425,29 @@ final class SimConnection: @unchecked Sendable {
         while cursor.file < files.count && cursor.pos >= files[cursor.file].size { cursor = (cursor.file + 1, 0) }
         guard cursor.file < files.count else { return }
         let size = min(UInt64(pc.blobSize), files[cursor.file].size - cursor.pos)
-        app(opChannel, 10, ValueSet([("ControlMessage", .uint32(3)), ("BlobPosition", .uint64(cursor.pos)), ("BlobSize", .uint32(UInt32(size))), ("ContentId", .uint32(UInt32(cursor.file)))]))
+        let file = cursor.file, pos = cursor.pos
+        func ask() {
+            asked.insert(pos)
+            app(opChannel, 10, ValueSet([("ControlMessage", .uint32(3)), ("BlobPosition", .uint64(pos)), ("BlobSize", .uint32(UInt32(size))), ("ContentId", .uint32(UInt32(file)))]))
+        }
         cursor.pos += size
         outstanding += 1
+        guard pc.requestDelay > 0 else { ask(); return }
+        if takeKept(file, pos) { return }
+        pc.q.asyncAfter(deadline: .now() + pc.requestDelay) {
+            // The piece may have arrived early during the delay.
+            if !takeKept(file, pos) { ask() }
+        }
+
+        // It already has this piece: say so, take it and move on without waiting.
+        func takeKept(_ file: Int, _ pos: UInt64) -> Bool {
+            guard let blob = kept.removeValue(forKey: pos) else { return false }
+            ask(); asked.remove(pos)
+            try? handles[file].seek(toOffset: pos); handles[file].write(Data(blob))
+            received += UInt64(blob.count); outstanding -= 1
+            if received >= total { complete() } else { pc.q.async { self.requestNext() } }
+            return true
+        }
     }
 
     func complete() {
@@ -448,7 +482,7 @@ func sha(_ url: URL) -> String {
 
 struct RunResult { var error: Error?; var seconds: Double; var accepted = false; var progressEvents = 0; var lastProgress: UInt64 = 0 }
 
-func send(_ urls: [URL], names: [String]? = nil, to pc: SimulatedWindowsPC, cancelAfter: Double? = nil) async -> RunResult {
+func send(_ urls: [URL], names: [String]? = nil, to pc: SimulatedWindowsPC, cancelAfter: Double? = nil, ahead: Int = 0) async -> RunResult {
     let identity = CDPIdentity(name: "Veylit Test Mac")
     let start = Date()
     var result = RunResult(seconds: 0)
@@ -461,12 +495,41 @@ func send(_ urls: [URL], names: [String]? = nil, to pc: SimulatedWindowsPC, canc
             lock.lock(); defer { lock.unlock() }
             switch e { case .accepted: result.accepted = true; case .progress(let b): result.progressEvents += 1; result.lastProgress = b; default: break }
         }
+        sender.sendAhead = ahead
         let task = Task { try await sender.run(acceptTimeout: 5) }
         if let cancelAfter { Task { try? await Task.sleep(nanoseconds: UInt64(cancelAfter * 1e9)); task.cancel() } }
         try await task.value
     } catch { result.error = error }
     result.seconds = Date().timeIntervalSince(start)
     return result
+}
+
+func testSendingAhead() async {
+    print("Sending ahead, against the simulated Windows receiver")
+    let src = tmp.appendingPathComponent("ahead-src"), dst = tmp.appendingPathComponent("ahead-dst")
+    try? FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+    func fresh() -> SimulatedWindowsPC {
+        try? FileManager.default.removeItem(at: dst)
+        try? FileManager.default.createDirectory(at: dst, withIntermediateDirectories: true)
+        return try! SimulatedWindowsPC(outDir: dst)
+    }
+    // Sending ahead: quicker when the PC keeps early pieces, safe when it throws them away.
+    do {
+        var plain = 0.0
+        for (early, ahead) in [(SimulatedWindowsPC.Early.refuse, 0), (.keep, 6), (.ignore, 6)] {
+            let pc = fresh(); pc.requestDelay = 0.02; pc.early = early
+            let file = makeFile("ahead.bin", size: 6 << 20, in: src)
+            let r = await send([file], to: pc, ahead: ahead)
+            let ok = r.error == nil && sha(file) == sha(dst.appendingPathComponent("ahead.bin")) && pc.protocolErrors.isEmpty
+            let what = String(format: "%.2f s", r.seconds) + (r.error.map { " — \($0)" } ?? "") + (pc.protocolErrors.first.map { " — \($0)" } ?? "")
+            switch early {
+            case .refuse: plain = r.seconds; check(ok, "one piece at a time over a slow link (\(what))")
+            case .keep: check(ok && r.seconds < plain * 0.7, "sending ahead is quicker when the PC keeps early pieces (\(what))")
+            case .ignore: check(ok && pc.ignored > 0 && r.seconds < plain + 2.5, "still arrives whole when the PC ignores early pieces (\(what))")
+            }
+            pc.stop()
+        }
+    }
 }
 
 func testEndToEnd() async {
@@ -610,12 +673,16 @@ func testIsolated() async {
 if let i = CommandLine.arguments.firstIndex(of: "--simulate-pc") { runSimulatorChild(CommandLine.arguments[i + 1]) }
 let done = DispatchSemaphore(value: 0)
 Task {
-    testWire()
-    testCrypto()
-    await testEndToEnd()
-    await testIsolated()
-    await testLinkServer()
-    testOBEX()
+    // --only ahead (or wire, crypto, end, isolated, link, obex) runs one part by itself.
+    let only = CommandLine.arguments.firstIndex(of: "--only").map { CommandLine.arguments[$0 + 1] }
+    func on(_ part: String) -> Bool { only == nil || only == part }
+    if on("wire") { testWire() }
+    if on("crypto") { testCrypto() }
+    if on("ahead") { await testSendingAhead() }
+    if on("end") { await testEndToEnd() }
+    if on("isolated") { await testIsolated() }
+    if on("link") { await testLinkServer() }
+    if on("obex") { testOBEX() }
     done.signal()
 }
 done.wait()
@@ -679,7 +746,11 @@ func testLinkServer() async {
     try? await Task.sleep(nanoseconds: 200_000_000)
     check(downloads == [0, 1], "completed downloads are reported")
     server.stop()
-    check(rawHTTP(port, "GET /\(token)/ HTTP/1.1\r\n\r\n") == "REFUSED" || rawHTTP(port, "GET /\(token)/ HTTP/1.1\r\n\r\n").isEmpty, "stopping the link closes the server")
+    // The port takes a moment to close. Until then a visitor must get nothing at all.
+    let straightAway = rawHTTP(port, "GET /\(token)/ HTTP/1.1\r\n\r\n")
+    check(straightAway == "REFUSED" || straightAway.isEmpty, "stopping the link serves nothing more")
+    try? await Task.sleep(nanoseconds: 300_000_000)
+    check(rawHTTP(port, "GET /\(token)/ HTTP/1.1\r\n\r\n") == "REFUSED", "stopping the link closes the server")
 
     // Expiry.
     let s2 = DropLinkServer()
