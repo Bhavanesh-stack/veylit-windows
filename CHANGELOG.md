@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.4.0
+
+**New**
+- **Floating notes** (⌃⌥N): a small note window over anything, full-screen apps too. It can save to
+  Apple Notes, and a side panel opens your existing notes.
+- **Undo** (⌃⌥Z): bring back an app you closed, or a file you moved, renamed or put in the Trash.
+- **Clipboard window** (⌃⌥V): rest the pointer on a copy to preview it, click to copy it again.
+  Videos play and websites show their first screen. Keeps 24 hours, or 7 days if you choose.
+  Link previews visit the copied link; turn them off in Settings › Clipboard.
+- **Living light**: the screen reacts when your Mac wakes or is plugged in, when headphones
+  connect and when the battery is low. Each has its own switch in Settings.
+- **Shortcuts card**: the ? in the island lists every shortcut and gesture.
+
+**Better**
+- Drop reaches Windows 11 PCs over Wi-Fi, sends faster, and explains what to check when a PC
+  doesn't show up.
+- A design touch-up across the island, and less work in the background.
+
+**Fixed**
+- Now playing shows on the lock screen again on macOS 27.
+- The island no longer disappears for a moment after you use it.
+- The island is already there when you slide from a full-screen app to the desktop.
+- Settings no longer opens over a full-screen app.
+
 ## 2.3.0
 
 - **Anonymous count**: once a day Veylit sends a random, hashed install ID with its version, the

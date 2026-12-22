@@ -10,7 +10,8 @@
 - Rest the pointer on the island to open it. Click it to keep it open. Press Esc to close.
 - Two-finger swipe left or right on the island to skip songs.
 - Drag a file onto the island to put it on the Shelf.
-- Press ⌃⌥N for a quick note, ⌃⌥Space to open or close the island, ⌃⌥P for privacy mode.
+- Press ⌃⌥V for everything you copied today, ⌃⌥N for a floating note, ⌃⌥Z to undo closing or moving something.
+- Click the **?** in the island to see every shortcut and gesture.
 - Lock your Mac (⌃⌘Q) while music plays to see the lock-screen player.
 
 **Optional permissions**

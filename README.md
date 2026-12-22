@@ -12,7 +12,7 @@ Music, focus, files, your day, and AirDrop-style sending to Windows PCs, right w
   <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg"><b>Download for Mac</b></a> ·
   <a href="#install">Homebrew</a> ·
   <a href="https://selar.com/showlove/veylit?currency=USD">Support</a> ·
-  <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit-Product-Film.mp4">Watch the film in full quality</a>
+  <a href="https://github.com/code-savan/veylit/releases/download/v2.2.0/Veylit-Product-Film.mp4">Watch the film in full quality</a>
 </p>
 
 <p align="center">
