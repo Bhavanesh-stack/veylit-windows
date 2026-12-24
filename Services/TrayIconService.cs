@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using Microsoft.Win32;
 using Veylit.Interop;
 using Veylit.Models;
 using Veylit.ViewModels;
@@ -21,6 +22,7 @@ public sealed class TrayIconService : IDisposable
     private const uint CmdExit = 1003;
     private const uint CmdAutoHideEdgePeek = 1004;
     private const uint CmdResetPosition = 1005;
+    private const uint CmdLaunchAtStartup = 1006;
 
     private const uint CmdPackHandDrawn = 1010;
     private const uint CmdPackMinimal = 1011;
@@ -222,6 +224,12 @@ public sealed class TrayIconService : IDisposable
                 new UIntPtr(CmdUnlockAllPacks),
                 "Unlock All Packs");
 
+            NativeMethods.AppendMenuW(
+                hMenu,
+                NativeMethods.MF_STRING | (IsLaunchAtStartupEnabled() ? NativeMethods.MF_CHECKED : 0),
+                new UIntPtr(CmdLaunchAtStartup),
+                "Launch at Startup");
+
             NativeMethods.AppendMenuW(hMenu, NativeMethods.MF_SEPARATOR, UIntPtr.Zero, null);
             NativeMethods.AppendMenuW(hMenu, NativeMethods.MF_STRING, new UIntPtr(CmdExit), "Exit");
 
@@ -273,6 +281,9 @@ public sealed class TrayIconService : IDisposable
                     break;
                 case CmdUnlockAllPacks:
                     _viewModel.SetUnlockAllEyePacks(!_viewModel.UnlockAllEyePacks);
+                    break;
+                case CmdLaunchAtStartup:
+                    ToggleLaunchAtStartup();
                     break;
                 case CmdExit:
                     _exitAction();
@@ -375,6 +386,41 @@ public sealed class TrayIconService : IDisposable
         {
             if (hbmColor != IntPtr.Zero) NativeMethods.DeleteObject(hbmColor);
             if (hbmMask != IntPtr.Zero) NativeMethods.DeleteObject(hbmMask);
+        }
+    }
+
+    private static bool IsLaunchAtStartupEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: false);
+            return key?.GetValue("Veylit") is string s && !string.IsNullOrWhiteSpace(s);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void ToggleLaunchAtStartup()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
+            if (key is null) return;
+
+            if (IsLaunchAtStartupEnabled())
+            {
+                key.DeleteValue("Veylit", throwOnMissingValue: false);
+            }
+            else if (Environment.ProcessPath is string exePath && !string.IsNullOrWhiteSpace(exePath))
+            {
+                key.SetValue("Veylit", $"\"{exePath}\"");
+            }
+        }
+        catch
+        {
+            // Ignore registry permission issues.
         }
     }
 
