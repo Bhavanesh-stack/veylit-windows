@@ -13,7 +13,7 @@
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <TieredCompilation>false</TieredCompilation>
-    <DefaultItemExcludes>$(DefaultItemExcludes);src\**;docs\**;tests\**;site\**;scripts\**;assets\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);assets\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
