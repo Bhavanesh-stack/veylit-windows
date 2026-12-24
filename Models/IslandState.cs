@@ -96,8 +96,8 @@ public static class IslandMetrics
     public const double WindowTop = 0;
 
     public const double PillRestTopOffset = 8;
-    public const double EdgePeekVisibleHeight = 5;
-    public const double EdgePeekTopOffset = -(CompactHeight - EdgePeekVisibleHeight); // -29
+    public const double EdgePeekVisibleHeight = 6;
+    public const double EdgePeekTopOffset = -(CompactHeight - EdgePeekVisibleHeight); // -28
 
     public const double CompactWidth = 150;
     public const double CompactHeight = 34;
@@ -121,7 +121,7 @@ public static class IslandMetrics
     public const int IdleBlinkDurationMs = 140;
     public const int SleepyInactivityMinutes = 5;
     public const int PostCollapseHoverSuppressMs = 350;
-    public const double DragThresholdDips = 6.0;
+    public const double DragThresholdDips = 12.0;
 
     public static readonly IReadOnlyList<AccentPaletteItem> AccentPalette =
     [

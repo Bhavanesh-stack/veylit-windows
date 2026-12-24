@@ -34,11 +34,12 @@ public partial class MainWindow : Window
     private bool _privacyHotKeyRegistered;
     private bool _summonHotKeyRegistered;
 
-    // Horizontal drag state
+    // Horizontal drag & focus grace state
     private bool _isPotentialDrag;
     private bool _isDragging;
     private NativeMethods.POINT _dragStartScreenPx;
     private double _dragStartWindowLeft;
+    private DateTime _ignoreDeactivateUntilUtc = DateTime.MinValue;
 
     public MainWindow(MainViewModel viewModel, Action<string, string>? showTrayNotification = null)
     {
@@ -283,6 +284,7 @@ public partial class MainWindow : Window
 
     private void OnExpandedRequested()
     {
+        _ignoreDeactivateUntilUtc = DateTime.UtcNow.AddMilliseconds(250);
         if (!IsActive)
         {
             IntPtr fg = NativeMethods.GetForegroundWindow();
@@ -290,6 +292,7 @@ public partial class MainWindow : Window
             {
                 _previousForegroundHwnd = fg;
             }
+            NativeMethods.SetForegroundWindow(_hwnd);
             Activate();
         }
         Focus();
@@ -339,6 +342,10 @@ public partial class MainWindow : Window
             {
                 _isDragging = true;
                 _viewModel.SetDragging(true);
+                if (!IslandPill.IsMouseCaptured)
+                {
+                    IslandPill.CaptureMouse();
+                }
             }
 
             if (_isDragging)
@@ -377,7 +384,6 @@ public partial class MainWindow : Window
         _isDragging = false;
         NativeMethods.GetCursorPos(out _dragStartScreenPx);
         _dragStartWindowLeft = Left;
-        IslandPill.CaptureMouse();
     }
 
     private void IslandPill_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -397,14 +403,30 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_isPotentialDrag)
+        _isPotentialDrag = false;
+        if (_viewModel.Mode != IslandMode.Expanded)
+        {
+            _viewModel.OnPillClick();
+            e.Handled = true;
+        }
+    }
+
+    private void EdgePeekHitCushion_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_viewModel.Mode != IslandMode.Expanded)
+        {
+            _viewModel.OnPillClick();
+            e.Handled = true;
+        }
+    }
+
+    private void PillOrCushion_TouchUp(object sender, TouchEventArgs e)
+    {
+        if (_viewModel.Mode != IslandMode.Expanded && !_isDragging)
         {
             _isPotentialDrag = false;
-            if (_viewModel.Mode != IslandMode.Expanded)
-            {
-                _viewModel.OnPillClick();
-                e.Handled = true;
-            }
+            _viewModel.OnPillClick();
+            e.Handled = true;
         }
     }
 
@@ -543,6 +565,11 @@ public partial class MainWindow : Window
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {
+        if (DateTime.UtcNow < _ignoreDeactivateUntilUtc)
+        {
+            return;
+        }
+
         if (_viewModel.Mode == IslandMode.Expanded)
         {
             _viewModel.Collapse(restoreFocus: false);

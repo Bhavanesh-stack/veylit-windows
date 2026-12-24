@@ -1027,6 +1027,18 @@
 
     <!-- Outer Grid has null Background so clicks outside IslandPill pass straight through -->
     <Grid Background="{x:Null}">
+        <!-- Invisible 18px tap/hover cushion at the top center ONLY while tucked in Edge-Peek -->
+        <Border x:Name="EdgePeekHitCushion"
+                Width="168"
+                Height="18"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Background="#01000000"
+                Visibility="{Binding IsEdgePeeked, Converter={StaticResource BoolToVis}}"
+                MouseEnter="IslandPill_MouseEnter"
+                MouseLeftButtonUp="EdgePeekHitCushion_MouseLeftButtonUp"
+                TouchUp="PillOrCushion_TouchUp" />
+
         <Border x:Name="IslandPill"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Top"
@@ -1048,6 +1060,7 @@
                 MouseWheel="IslandPill_MouseWheel"
                 MouseLeftButtonDown="IslandPill_MouseLeftButtonDown"
                 MouseLeftButtonUp="IslandPill_MouseLeftButtonUp"
+                TouchUp="PillOrCushion_TouchUp"
                 LostMouseCapture="IslandPill_LostMouseCapture">
             <Border.RenderTransform>
                 <TranslateTransform Y="{Binding PillOffsetY}" />

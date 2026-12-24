@@ -96,6 +96,11 @@ public sealed class TrayIconService : IDisposable
                 ShowContextMenu();
                 handled = true;
             }
+            else if (mouseMsg == NativeMethods.WM_LBUTTONUP)
+            {
+                _viewModel.HandleSummonHotkey();
+                handled = true;
+            }
             else if (mouseMsg == NativeMethods.WM_LBUTTONDBLCLK)
             {
                 _viewModel.ToggleVisibility();

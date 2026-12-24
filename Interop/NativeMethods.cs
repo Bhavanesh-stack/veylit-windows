@@ -21,6 +21,7 @@ internal static class NativeMethods
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
 
     public const int WM_APP = 0x8000;
+    public const int WM_LBUTTONUP = 0x0202;
     public const int WM_LBUTTONDBLCLK = 0x0203;
     public const int WM_RBUTTONUP = 0x0205;
     public const int WM_CONTEXTMENU = 0x007B;
