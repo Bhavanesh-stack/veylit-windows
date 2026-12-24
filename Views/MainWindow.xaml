@@ -1,0 +1,1098 @@
+<Window x:Class="Veylit.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:ctrl="clr-namespace:Veylit.Controls"
+        xmlns:models="clr-namespace:Veylit.Models"
+        xmlns:vm="clr-namespace:Veylit.ViewModels"
+        mc:Ignorable="po"
+        Title="Veylit"
+        Width="540"
+        Height="240"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        SizeToContent="Manual"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Deactivated="Window_Deactivated"
+        Loaded="Window_Loaded">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <!-- Frozen neutral brushes -->
+        <SolidColorBrush x:Key="CardWellBrush" Color="#FF131519" po:Freeze="True" />
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#18FFFFFF" po:Freeze="True" />
+        <SolidColorBrush x:Key="InkPrimaryBrush" Color="#FFF2EFE7" po:Freeze="True" />
+        <SolidColorBrush x:Key="InkDarkBrush" Color="#FF121316" po:Freeze="True" />
+        <SolidColorBrush x:Key="PrivacyRedBrush" Color="#FFEF4444" po:Freeze="True" />
+
+        <LinearGradientBrush x:Key="HorizontalEdgeFadeMask" StartPoint="0,0.5" EndPoint="1,0.5" po:Freeze="True">
+            <GradientStop Color="#00FFFFFF" Offset="0.0" />
+            <GradientStop Color="#FFFFFFFF" Offset="0.28" />
+            <GradientStop Color="#FFFFFFFF" Offset="0.72" />
+            <GradientStop Color="#00FFFFFF" Offset="1.0" />
+        </LinearGradientBrush>
+
+        <!-- Elevated matte task input container with dynamic accent focus border -->
+        <Style x:Key="TaskInputBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FF15171C" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentFocusBorderBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Top Tab Bar Button with Rounded Dynamic Accent Active Underline -->
+        <Style x:Key="TopTabButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#88FFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="2.5" />
+                            </Grid.RowDefinitions>
+                            <ContentPresenter Grid.Row="0"
+                                              Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                            <Border x:Name="ActiveUnderline"
+                                    Grid.Row="1"
+                                    Height="2.5"
+                                    CornerRadius="2"
+                                    Margin="6,0"
+                                    Background="{DynamicResource AccentBrush}"
+                                    Visibility="Collapsed" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                                <Setter TargetName="ActiveUnderline" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected}" Value="False" />
+                                    <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Foreground" Value="#D9FFFFFF" />
+                            </MultiDataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Custom Checklist Checkbox -->
+        <Style x:Key="TaskCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Box"
+                                Width="15"
+                                Height="15"
+                                CornerRadius="4"
+                                Background="#0DFFFFFF"
+                                BorderBrush="#40FFFFFF"
+                                BorderThickness="1.2"
+                                SnapsToDevicePixels="True">
+                            <Path x:Name="CheckMark"
+                                  Data="M 3.2,7.6 L 6.2,10.5 L 11.6,4.4"
+                                  Stroke="#FF0B0C0E"
+                                  StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Visibility="Collapsed" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="False" />
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Link Pill with Hover '×' Delete -->
+        <Style x:Key="LinkPillContainerStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardWellBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#FF1A1D23" />
+                    <Setter Property="BorderBrush" Value="#30FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="MiniDeleteButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#90FFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="9">
+                            <TextBlock Text="×"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Margin="0,-1,0,0" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#28FFFFFF" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=Border}, Path=IsMouseOver}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Privacy / Vanish Button -->
+        <Style x:Key="PrivacyButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Background" Value="#10FFFFFF" />
+            <Setter Property="Foreground" Value="#9EFFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="11">
+                            <!-- Eye-slash / mic vector glyph -->
+                            <Path Data="M 4.5,10 C 6.2,7.2 8.0,6.0 10.0,6.0 C 12.0,6.0 13.8,7.2 15.5,10 C 13.8,12.8 12.0,14.0 10.0,14.0 C 8.0,14.0 6.2,12.8 4.5,10 Z M 8.4,10 A 1.6,1.6 0 1 1 8.39,9.99 Z M 4.8,14.8 L 15.2,5.2"
+                                  Stroke="{TemplateBinding Foreground}"
+                                  StrokeThickness="1.4"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Width="20"
+                                  Height="20" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#24FFFFFF" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsPrivacyMode}" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#2EEF4444" />
+                                <Setter Property="Foreground" Value="#FFFF6B6B" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SubtleCloseButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Background" Value="#10FFFFFF" />
+            <Setter Property="Foreground" Value="#A0FFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="11">
+                            <Path Data="M 7,7 L 13,13 M 13,7 L 7,13"
+                                  Stroke="{TemplateBinding Foreground}"
+                                  StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="20"
+                                  Height="20" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#22FFFFFF" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- TAB 1 TEMPLATE: TASKS -->
+        <DataTemplate x:Key="TasksTabTemplate" DataType="{x:Type vm:MainViewModel}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="2,0,2,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               Text="Today's Checklist"
+                               FontFamily="Segoe UI"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="#88FFFFFF"
+                               VerticalAlignment="Center" />
+
+                    <!-- Aa Handwriting Font Toggle -->
+                    <Button Grid.Column="1"
+                            Command="{Binding ToggleHandwritingCommand}"
+                            ToolTip="Toggle handwriting font"
+                            Cursor="Hand"
+                            Focusable="False"
+                            Margin="0,0,8,0">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="FontPill"
+                                        Background="#12FFFFFF"
+                                        BorderBrush="#1AFFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="6,1.5">
+                                    <TextBlock x:Name="AaLabel"
+                                               Text="Aa"
+                                               FontFamily="Segoe UI"
+                                               FontSize="10.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#A0FFFFFF" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding UseHandwritingFont}" Value="True">
+                                        <Setter TargetName="FontPill" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                        <Setter TargetName="FontPill" Property="BorderBrush" Value="{DynamicResource AccentFocusBorderBrush}" />
+                                        <Setter TargetName="AaLabel" Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                    </DataTrigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="AaLabel" Property="Foreground" Value="#FFFFFFFF" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+
+                    <TextBlock Grid.Column="2"
+                               Text="{Binding TaskProgressText}"
+                               FontFamily="Segoe UI"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               VerticalAlignment="Center" />
+                </Grid>
+
+                <ScrollViewer Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Tasks}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:TaskItemViewModel}">
+                                <Border Background="Transparent"
+                                        CornerRadius="7"
+                                        Padding="4,3"
+                                        Margin="0,1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <CheckBox Grid.Column="0"
+                                                  Style="{StaticResource TaskCheckBoxStyle}"
+                                                  IsChecked="{Binding IsCompleted, Mode=TwoWay}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,8,0" />
+
+                                        <TextBlock x:Name="TaskText"
+                                                   Grid.Column="1"
+                                                   Text="{Binding Title}"
+                                                   FontFamily="{Binding DataContext.TaskFontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   FontSize="{Binding DataContext.TaskFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   LineHeight="{Binding DataContext.TaskLineHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   LineStackingStrategy="BlockLineHeight"
+                                                   Foreground="#EAFFFFFF"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
+
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding TimeLabel}"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="10.5"
+                                                   Foreground="#66FFFFFF"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0,4,0" />
+
+                                        <Button Grid.Column="3"
+                                                Style="{StaticResource MiniDeleteButtonStyle}"
+                                                Command="{Binding DataContext.RemoveTaskCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip="Remove task" />
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                        <Setter TargetName="TaskText" Property="Foreground" Value="#55FFFFFF" />
+                                        <Setter TargetName="TaskText" Property="TextDecorations" Value="Strikethrough" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <Border Grid.Row="2"
+                        Style="{StaticResource TaskInputBorderStyle}"
+                        Padding="10,5"
+                        Margin="0,6,0,0">
+                    <Grid>
+                        <TextBlock Text="+ Add task..."
+                                   FontFamily="{Binding TaskFontFamily}"
+                                   FontSize="{Binding TaskFontSize}"
+                                   Foreground="#55FFFFFF"
+                                   IsHitTestVisible="False"
+                                   VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=AddTaskTextBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBox x:Name="AddTaskTextBox"
+                                 Text="{Binding NewTaskTitle, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="Transparent"
+                                 Foreground="#FFFFFFFF"
+                                 CaretBrush="{DynamicResource AccentBrush}"
+                                 BorderThickness="0"
+                                 FontFamily="{Binding TaskFontFamily}"
+                                 FontSize="{Binding TaskFontSize}"
+                                 VerticalAlignment="Center"
+                                 KeyDown="AddTaskTextBox_KeyDown" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
+        <!-- TAB 2 TEMPLATE: LINK VAULT -->
+        <DataTemplate x:Key="LinksTabTemplate" DataType="{x:Type vm:MainViewModel}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Background="#0DFFFFFF"
+                        BorderBrush="{DynamicResource AccentSoftBrush}"
+                        BorderThickness="1"
+                        CornerRadius="9"
+                        Padding="10,6"
+                        Margin="0,0,0,8">
+                    <DockPanel>
+                        <TextBlock Text="Drop files or URLs here  •  Ctrl+V to paste"
+                                   FontFamily="Segoe UI"
+                                   FontSize="11"
+                                   Foreground="#99FFFFFF"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="VAULT"
+                                   FontFamily="Segoe UI"
+                                   FontSize="9.5"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+
+                <ScrollViewer Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Links}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" VerticalAlignment="Top" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:LinkItemViewModel}">
+                                <Border Style="{StaticResource LinkPillContainerStyle}"
+                                        Margin="0,0,6,6"
+                                        Padding="8,7"
+                                        Cursor="Hand"
+                                        MouseLeftButtonUp="LinkPill_MouseLeftButtonUp">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0"
+                                                Width="26"
+                                                Height="26"
+                                                CornerRadius="7"
+                                                Background="#18FFFFFF"
+                                                Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding Monogram}"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="10"
+                                                       FontWeight="Bold"
+                                                       Foreground="{Binding AccentBrush}"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#F2FFFFFF"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Subtitle}"
+                                                       FontFamily="Segoe UI"
+                                                       FontSize="10"
+                                                       Foreground="#70FFFFFF"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource MiniDeleteButtonStyle}"
+                                                Command="{Binding DataContext.RemoveLinkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip="Remove" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </DataTemplate>
+
+        <!-- TAB 3 TEMPLATE: EYE GRID (Interactive Real Calendar) -->
+        <DataTemplate x:Key="EyeGridTabTemplate" DataType="{x:Type vm:MainViewModel}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <UniformGrid Grid.Row="0"
+                             Columns="7"
+                             Width="252"
+                             HorizontalAlignment="Center"
+                             Margin="0,0,0,2">
+                    <TextBlock Text="M" HorizontalAlignment="Center" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" Foreground="#66FFFFFF" />
+                    <TextBlock Text="T" HorizontalAlignment="Center" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" Foreground="#66FFFFFF" />
+                    <TextBlock Text="W" HorizontalAlignment="Center" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" Foreground="#66FFFFFF" />
+                    <TextBlock Text="T" HorizontalAlignment="Center" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" Foreground="#66FFFFFF" />
+                    <TextBlock Text="F" HorizontalAlignment="Center" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" Foreground="#66FFFFFF" />
+                    <TextBlock Text="S" HorizontalAlignment="Center" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" Foreground="#66FFFFFF" />
+                    <TextBlock Text="S" HorizontalAlignment="Center" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" Foreground="#66FFFFFF" />
+                </UniformGrid>
+
+                <ItemsControl Grid.Row="1"
+                              ItemsSource="{Binding EyeGridDays}"
+                              Width="252"
+                              Height="122"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="7" Rows="{Binding EyeGridRowCount}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:EyeGridDayViewModel}">
+                            <Border x:Name="DayRing"
+                                    Width="{Binding DataContext.EyeGridTileSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    Height="{Binding DataContext.EyeGridTileSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CornerRadius="{Binding DataContext.EyeGridTileRadius, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    BorderThickness="0"
+                                    BorderBrush="{DynamicResource AccentBrush}"
+                                    Background="Transparent"
+                                    Opacity="{Binding CellOpacity}"
+                                    IsHitTestVisible="{Binding CanInteract}"
+                                    Cursor="Hand"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    ToolTip="{Binding ToolTipText}"
+                                    MouseLeftButtonUp="EyeGridDay_MouseLeftButtonUp"
+                                    MouseRightButtonUp="EyeGridDay_MouseRightButtonUp">
+                                <Grid>
+                                    <!-- Empty day dot -->
+                                    <Ellipse x:Name="EmptyDot"
+                                             Width="6"
+                                             Height="6"
+                                             Fill="#30FFFFFF"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center"
+                                             Visibility="{Binding ShowEmptyDot, Converter={StaticResource BoolToVis}}" />
+
+                                    <!-- Logged mood tile -->
+                                    <Border x:Name="EyeTile"
+                                            CornerRadius="{Binding DataContext.EyeGridTileRadius, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            Background="{Binding TileBrush}"
+                                            Visibility="{Binding HasMood, Converter={StaticResource BoolToVis}}">
+                                        <Path Data="{Binding EyePathData}"
+                                              Stroke="{StaticResource InkDarkBrush}"
+                                              Fill="{StaticResource InkDarkBrush}"
+                                              StrokeThickness="1.5"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              Stretch="Uniform"
+                                              Width="15"
+                                              Height="9"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                    <Setter TargetName="DayRing" Property="BorderThickness" Value="1.5" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Footer: < Month >  •  Real Stats  •  Eyes Pill -->
+                <Grid Grid.Row="2" Margin="2,3,2,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Month Switcher -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Command="{Binding PrevMonthCommand}"
+                                Cursor="Hand"
+                                Focusable="False"
+                                ToolTip="Previous month">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="#12FFFFFF" CornerRadius="5" Padding="5,1">
+                                        <TextBlock Text="&lt;" FontFamily="Segoe UI" FontSize="10.5" FontWeight="Bold" Foreground="#CCFFFFFF" />
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <TextBlock Text="{Binding DisplayedMonthText}"
+                                   FontFamily="Segoe UI"
+                                   FontSize="10.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#CCFFFFFF"
+                                   Margin="6,0"
+                                   VerticalAlignment="Center" />
+                        <Button Command="{Binding NextMonthCommand}"
+                                Cursor="Hand"
+                                Focusable="False"
+                                ToolTip="Next month">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="NextBg" Background="#12FFFFFF" CornerRadius="5" Padding="5,1">
+                                        <TextBlock x:Name="NextTxt" Text="&gt;" FontFamily="Segoe UI" FontSize="10.5" FontWeight="Bold" Foreground="#CCFFFFFF" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="NextBg" Property="Opacity" Value="0.3" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Dynamic Tracked Days & Streak -->
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding EyeGridStatsText}"
+                               FontFamily="Segoe UI"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Foreground="#A8FFFFFF"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+
+                    <!-- Eye Pack Switcher Pill wired to Dynamic Accent -->
+                    <Button Grid.Column="2"
+                            Command="{Binding CycleEyePackCommand}"
+                            ToolTip="Switch Eye Pack"
+                            Cursor="Hand"
+                            Focusable="False"
+                            VerticalAlignment="Center">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="PackPill"
+                                        Background="#14FFFFFF"
+                                        BorderBrush="{DynamicResource AccentFocusBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="6,1.5">
+                                    <TextBlock Text="{Binding EyePackDisplayName, StringFormat=Eyes: {0}}"
+                                               FontFamily="Segoe UI"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentBrush}" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="PackPill" Property="Background" Value="#24FFFFFF" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+
+        <!-- TAB 4 TEMPLATE: FOCUS TIMER -->
+        <DataTemplate x:Key="FocusTabTemplate" DataType="{x:Type vm:MainViewModel}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0"
+                        Background="{StaticResource CardWellBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="14"
+                        Padding="16,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding FocusTimeText}"
+                                       FontFamily="Segoe UI"
+                                       FontSize="34"
+                                       FontWeight="Bold"
+                                       Foreground="#FFFFFFFF" />
+                            <TextBlock Text="{Binding FocusStatusLabel}"
+                                       FontFamily="Segoe UI"
+                                       FontSize="11"
+                                       Foreground="#88FFFFFF"
+                                       Margin="2,2,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center">
+                            <Button Width="40"
+                                    Height="40"
+                                    Background="{DynamicResource AccentBrush}"
+                                    Foreground="#FF0B0C0E"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Focusable="False"
+                                    Command="{Binding ToggleFocusCommand}"
+                                    ToolTip="Play / Pause Focus">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="20">
+                                            <TextBlock Text="{Binding FocusToggleGlyph}"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="15"
+                                                       FontWeight="Bold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+
+                            <Button Width="30"
+                                    Height="30"
+                                    Margin="8,0,0,0"
+                                    Background="#14FFFFFF"
+                                    Foreground="#C0FFFFFF"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Focusable="False"
+                                    Command="{Binding ResetFocusCommand}"
+                                    ToolTip="Reset to 25:00">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="15">
+                                            <TextBlock Text="&#xE72C;"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="12"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <ProgressBar Grid.Row="1"
+                             Margin="2,10,2,2"
+                             Minimum="0"
+                             Maximum="1"
+                             Value="{Binding FocusProgress, Mode=OneWay}"
+                             Height="4">
+                    <ProgressBar.Template>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Border x:Name="PART_Track"
+                                    Background="#18FFFFFF"
+                                    CornerRadius="2"
+                                    ClipToBounds="True">
+                                <Border x:Name="PART_Indicator"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentBrush}"
+                                        CornerRadius="2" />
+                            </Border>
+                        </ControlTemplate>
+                    </ProgressBar.Template>
+                </ProgressBar>
+            </Grid>
+        </DataTemplate>
+
+        <!-- MODE TEMPLATES (Only active mode visual tree is materialized) -->
+        <DataTemplate x:Key="CompactStateTemplate" DataType="{x:Type vm:MainViewModel}">
+            <Grid Width="148"
+                  Height="32"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Top">
+                <Grid Margin="15,0,12,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <ctrl:MascotFace Grid.Column="0"
+                                     Width="31"
+                                     Height="24"
+                                     Expression="{Binding MascotExpression}"
+                                     EyePack="{Binding EffectiveEyePack}"
+                                     PeekLookX="{Binding PeekLookX}"
+                                     PeekLookY="{Binding PeekLookY}"
+                                     ReactionKind="{Binding MascotReactionKind}"
+                                     ReactionNonce="{Binding MascotReactionNonce}"
+                                     StrokeBrush="{StaticResource InkPrimaryBrush}"
+                                     VerticalAlignment="Center" />
+
+                    <!-- Subtle red dot while Privacy / Mic Mute is active -->
+                    <Ellipse Grid.Column="1"
+                             Width="6"
+                             Height="6"
+                             Fill="{StaticResource PrivacyRedBrush}"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center"
+                             Visibility="{Binding IsPrivacyMode, Converter={StaticResource BoolToVis}}" />
+
+                    <Border Grid.Column="2"
+                            Background="#14FFFFFF"
+                            CornerRadius="8"
+                            Padding="6,2"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding TasksRemainingCount}"
+                                   FontFamily="Segoe UI"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="#E6FFFFFF"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PeekStateTemplate" DataType="{x:Type vm:MainViewModel}">
+            <Grid Width="238"
+                  Height="38"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Top">
+                <Grid Margin="15,0,12,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <ctrl:MascotFace Grid.Column="0"
+                                     Width="32"
+                                     Height="25"
+                                     Expression="{Binding MascotExpression}"
+                                     EyePack="{Binding EffectiveEyePack}"
+                                     PeekLookX="{Binding PeekLookX}"
+                                     PeekLookY="{Binding PeekLookY}"
+                                     ReactionKind="{Binding MascotReactionKind}"
+                                     ReactionNonce="{Binding MascotReactionNonce}"
+                                     StrokeBrush="{StaticResource InkPrimaryBrush}"
+                                     Margin="0,0,9,0"
+                                     VerticalAlignment="Center" />
+
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding PeekSummaryText}"
+                               FontFamily="Segoe UI"
+                               FontSize="11.5"
+                               FontWeight="Medium"
+                               Foreground="#E8FFFFFF"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+
+                    <Button Grid.Column="2"
+                            Style="{StaticResource PrivacyButtonStyle}"
+                            Command="{Binding TogglePrivacyModeCommand}"
+                            ToolTip="{Binding PrivacyTooltipText}"
+                            Margin="6,0,0,0"
+                            VerticalAlignment="Center" />
+                </Grid>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ExpandedStateTemplate" DataType="{x:Type vm:MainViewModel}">
+            <Grid Width="438"
+                  Height="208"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Top">
+                <Grid Margin="14,6,14,9">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header: Mascot + Top Tab Bar + Privacy + Color Dot + Close -->
+                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <ctrl:MascotFace Grid.Column="0"
+                                         Width="36"
+                                         Height="28"
+                                         Expression="{Binding MascotExpression}"
+                                         EyePack="{Binding EffectiveEyePack}"
+                                         PeekLookX="{Binding PeekLookX}"
+                                         PeekLookY="{Binding PeekLookY}"
+                                         ReactionKind="{Binding MascotReactionKind}"
+                                         ReactionNonce="{Binding MascotReactionNonce}"
+                                         StrokeBrush="{StaticResource InkPrimaryBrush}"
+                                         Margin="2,0,10,0"
+                                         VerticalAlignment="Center" />
+
+                        <ItemsControl Grid.Column="1"
+                                      ItemsSource="{Binding Tabs}"
+                                      VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:IslandTabViewModel}">
+                                    <Button Style="{StaticResource TopTabButtonStyle}"
+                                            Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding Tab}">
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontFamily="Segoe UI"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Grid.Column="2"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center">
+                            <!-- Privacy / Mic Mute Toggle -->
+                            <Button Style="{StaticResource PrivacyButtonStyle}"
+                                    Command="{Binding TogglePrivacyModeCommand}"
+                                    ToolTip="{Binding PrivacyTooltipText}"
+                                    Margin="0,0,6,0" />
+
+                            <!-- Tiny 10x10 Accent Palette Cycle Dot -->
+                            <Button Command="{Binding CycleAccentColorCommand}"
+                                    ToolTip="{Binding AccentTooltipText}"
+                                    Cursor="Hand"
+                                    Focusable="False"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Grid Width="16" Height="16" Background="Transparent">
+                                            <Ellipse Width="10"
+                                                     Height="10"
+                                                     Fill="{DynamicResource AccentBrush}"
+                                                     Stroke="#48FFFFFF"
+                                                     StrokeThickness="1"
+                                                     HorizontalAlignment="Center"
+                                                     VerticalAlignment="Center" />
+                                        </Grid>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+
+                            <Button Style="{StaticResource SubtleCloseButtonStyle}"
+                                    Command="{Binding CollapseCommand}"
+                                    ToolTip="Collapse (Esc)" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Active Tab Host -->
+                    <ContentControl Grid.Row="1" Content="{Binding}" Focusable="False">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Setter Property="ContentTemplate" Value="{StaticResource TasksTabTemplate}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedTab}" Value="{x:Static models:IslandTab.Links}">
+                                        <Setter Property="ContentTemplate" Value="{StaticResource LinksTabTemplate}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedTab}" Value="{x:Static models:IslandTab.EyeGrid}">
+                                        <Setter Property="ContentTemplate" Value="{StaticResource EyeGridTabTemplate}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedTab}" Value="{x:Static models:IslandTab.Focus}">
+                                        <Setter Property="ContentTemplate" Value="{StaticResource FocusTabTemplate}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                    </ContentControl>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <!-- Outer Grid has null Background so clicks outside IslandPill pass straight through -->
+    <Grid Background="{x:Null}">
+        <Border x:Name="IslandPill"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Width="{Binding PillWidth}"
+                Height="{Binding PillHeight}"
+                CornerRadius="{Binding PillCornerRadius}"
+                Background="#FF0B0C0E"
+                BorderBrush="#26FFFFFF"
+                BorderThickness="1"
+                ClipToBounds="True"
+                SnapsToDevicePixels="True"
+                AllowDrop="True"
+                DragOver="Window_DragOver"
+                Drop="Window_Drop"
+                SizeChanged="IslandPill_SizeChanged"
+                MouseEnter="IslandPill_MouseEnter"
+                MouseMove="IslandPill_MouseMove"
+                MouseLeave="IslandPill_MouseLeave"
+                MouseWheel="IslandPill_MouseWheel"
+                MouseLeftButtonDown="IslandPill_MouseLeftButtonDown"
+                MouseLeftButtonUp="IslandPill_MouseLeftButtonUp"
+                LostMouseCapture="IslandPill_LostMouseCapture">
+            <Border.RenderTransform>
+                <TranslateTransform Y="{Binding PillOffsetY}" />
+            </Border.RenderTransform>
+
+            <Grid x:Name="PillInnerClipHost">
+                <Grid.Clip>
+                    <RectangleGeometry x:Name="PillClipGeometry" Rect="0,0,148,32" RadiusX="16" RadiusY="16" />
+                </Grid.Clip>
+
+                <!-- Cached 128x128 Monochrome Grain Overlay -->
+                <Rectangle Fill="{Binding GrainOverlayBrush}"
+                           IsHitTestVisible="False" />
+
+                <!-- Active Mode Content (Compact / Peek / Expanded) -->
+                <ContentControl Content="{Binding}" Focusable="False">
+                    <ContentControl.Style>
+                        <Style TargetType="ContentControl">
+                            <Setter Property="ContentTemplate" Value="{StaticResource CompactStateTemplate}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Mode}" Value="{x:Static models:IslandMode.Peek}">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource PeekStateTemplate}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Mode}" Value="{x:Static models:IslandMode.Expanded}">
+                                    <Setter Property="ContentTemplate" Value="{StaticResource ExpandedStateTemplate}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ContentControl.Style>
+                </ContentControl>
+
+                <!-- Clipped, Softened Dynamic Accent Bottom Glow (Peek, Expanded, or Hardware Reaction pulse) -->
+                <Grid VerticalAlignment="Bottom"
+                      Height="14"
+                      IsHitTestVisible="False"
+                      Visibility="{Binding ShowBottomGlow, Converter={StaticResource BoolToVis}}">
+                    <Rectangle Height="12"
+                               VerticalAlignment="Bottom"
+                               Fill="{DynamicResource BottomGlowWashBrush}"
+                               OpacityMask="{StaticResource HorizontalEdgeFadeMask}" />
+                    <Rectangle Height="2"
+                               VerticalAlignment="Bottom"
+                               Fill="{DynamicResource BottomGlowLineBrush}" />
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

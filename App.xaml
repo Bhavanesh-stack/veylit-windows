@@ -1,0 +1,113 @@
+<Application x:Class="Veylit.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <!-- Dynamic Neon Accent Theme Resources (animated smoothly via ColorAnimation) -->
+        <Color x:Key="AccentColor">#FF00D2FF</Color>
+        <SolidColorBrush x:Key="AccentBrush" Color="#FF00D2FF" />
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#2E00D2FF" />
+        <SolidColorBrush x:Key="AccentFocusBorderBrush" Color="#9900D2FF" />
+
+        <LinearGradientBrush x:Key="BottomGlowLineBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+            <GradientStop Color="#0000D2FF" Offset="0.0" />
+            <GradientStop Color="#FF00D2FF" Offset="0.35" />
+            <GradientStop Color="#FF00D2FF" Offset="0.65" />
+            <GradientStop Color="#0000D2FF" Offset="1.0" />
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="BottomGlowWashBrush" StartPoint="0,1" EndPoint="0,0">
+            <GradientStop Color="#2800D2FF" Offset="0.0" />
+            <GradientStop Color="#0000D2FF" Offset="1.0" />
+        </LinearGradientBrush>
+
+        <!-- Custom Minimal Dark ScrollBar (no repeat arrow buttons, slim 4px thumb) -->
+        <Style TargetType="{x:Type ScrollBar}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="6" />
+            <Setter Property="MinWidth" Value="6" />
+            <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ScrollBar}">
+                        <Grid Background="Transparent" Margin="1,2">
+                            <Track x:Name="PART_Track"
+                                   IsDirectionReversed="True"
+                                   Focusable="False">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageUpCommand"
+                                                  Focusable="False"
+                                                  Opacity="0"
+                                                  IsHitTestVisible="True" />
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Focusable="False">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="{x:Type Thumb}">
+                                                <Border x:Name="ThumbPill"
+                                                        Width="4"
+                                                        HorizontalAlignment="Center"
+                                                        CornerRadius="2"
+                                                        Background="#2EFFFFFF"
+                                                        SnapsToDevicePixels="False" />
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbPill" Property="Background" Value="#59FFFFFF" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ThumbPill" Property="Background" Value="#59FFFFFF" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageDownCommand"
+                                                  Focusable="False"
+                                                  Opacity="0"
+                                                  IsHitTestVisible="True" />
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Orientation" Value="Horizontal">
+                                <Setter Property="Width" Value="Auto" />
+                                <Setter Property="MinWidth" Value="0" />
+                                <Setter Property="Height" Value="6" />
+                                <Setter Property="MinHeight" Value="6" />
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Minimal Dark ToolTip Style -->
+        <Style TargetType="{x:Type ToolTip}">
+            <Setter Property="Background" Value="#FF15171C" />
+            <Setter Property="Foreground" Value="#F2FFFFFF" />
+            <Setter Property="BorderBrush" Value="#2EFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ToolTip}">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Application.Resources>
+</Application>

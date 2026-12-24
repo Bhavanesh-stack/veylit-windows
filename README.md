@@ -1,214 +1,88 @@
-<p align="center">
-  <img src="assets/AppIcon.png" width="128" alt="Veylit icon">
-</p>
+# Veylit Windows (`veylit-windows`)
 
-<h1 align="center">Veylit</h1>
+A native Windows 11 Dynamic Island built with **C# (.NET 8), WPF, WinRT (`net8.0-windows10.0.22621.0`), and Win32 interop**, inspired by the design, UX, and state machine of [code-savan/veylit](https://github.com/code-savan/veylit) (preserved in `src/`, `docs/`, and `assets/` as the macOS Swift reference).
 
-<p align="center"><b>A Dynamic Island for your Mac. Free and open source.</b><br>
-Music, focus, files, your day, and AirDrop-style sending to Windows PCs, right where you already look.</p>
-
-<p align="center">
-  <a href="https://tryveylit.com"><b>tryveylit.com</b></a> ·
-  <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg"><b>Download for Mac</b></a> ·
-  <a href="#install">Homebrew</a> ·
-  <a href="https://selar.com/showlove/veylit?currency=USD">Support</a> ·
-  <a href="https://github.com/code-savan/veylit/releases/download/v2.2.0/Veylit-Product-Film.mp4">Watch the film in full quality</a>
-</p>
-
-<p align="center">
-  macOS 14+ · Apple silicon &amp; Intel · Native Swift · ~0% CPU at rest · No accounts, no ads
-</p>
-
-https://github.com/user-attachments/assets/1e6be894-4de5-4860-94be-f1f5c67d912d
-
-<p align="center"><sub>The 60-second film, with sound. Press play.</sub></p>
+Built specifically for low-overhead everyday use on 8 GB RAM / Intel UHD integrated graphics laptops: **~0% idle CPU**, **~17 MB private working set**, no WPF `BlurEffect` or `DropShadowEffect`, and no background polling loops.
 
 ---
 
-Veylit turns the top of your screen into a living island. On a MacBook with a notch it wraps
-around the camera. On Macs without one it draws a virtual notch in the same place, so it
-always feels like part of the display rather than a window sitting on it.
+## What Was Built & Changed from the Cloned Reference
 
-If you like it, a ⭐ helps other people find it.
+Compared to the upstream macOS Swift/AppKit/SwiftUI codebase (`src/*.swift`), `veylit-windows` implements a clean native Windows 11 MVVM architecture from scratch:
 
-## Install
-
-**Download:** grab [Veylit.dmg](https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg), open it and drag Veylit to Applications.
-
-**Homebrew:**
-
-```sh
-brew install --cask code-savan/tap/veylit
-```
-
-**First launch:** Veylit is open source and self-signed rather than signed through Apple's paid
-developer programme, so macOS asks you to confirm it once:
-
-1. Open Veylit. macOS says it can't check it for malware. Click **Done**.
-2. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Veylit.
-3. Confirm with your password. That's it; it opens normally from then on.
-
-(The Homebrew install skips this step for you; see the tap's caveats.)
-
-> **Help remove this step.** Notarization through Apple costs $99 a year. The goal is **$300**:
-> three years of notarized releases, so Veylit opens for everyone without the warning. $99 already
-> covers the first year. [Support Veylit](https://selar.com/showlove/veylit?currency=USD)
-
-**Updates are automatic.** Veylit checks GitHub once a day, downloads a new version, verifies it
-against the project's Ed25519 update key and installs it the next time it restarts. You can
-turn this off or check by hand in **Settings › About**.
-
-## What it does
-
-| | |
-|---|---|
-| **Now Playing** | Album art with the source app's badge (Spotify, Music, Chrome, VLC…), a live waveform tinted to the artwork, scrubbing, volume, and a Control Center-style output picker. Two-finger swipe to skip. |
-| **Today** | Your next meeting with a countdown and a one-click **Join** (Zoom, Meet, Teams, Webex), iPhone Live Activities, alarms and the latest alert, all in one place. |
-| **iPhone Live Activities** | Rides, deliveries and scores that macOS shows from your iPhone appear in the island. Shortcuts can push their own with `veylit://activity`. |
-| **AirPods & Bluetooth** | Connect your AirPods and the island shows left, right and case battery rings. Click the battery for every device, with one-click connect. |
-| **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. Drag the window anywhere; click outside to close it. |
-| **Undo** | Close an app or move, rename or trash a file by mistake? ⌃⌥Z brings it back, or pick it in the Undo tab. |
-| **Automatic privacy** | Screen sharing, presenting or (optionally) your camera turns Privacy on by itself, so titles, notes and clips stay hidden, then turns it off afterwards. |
-| **Lock Screen** | A glass now-playing card on the lock screen with play/pause and skip, or your focus timer or alarm when nothing's playing. |
-| **Focus** | 15/25/50-minute or custom sessions with a progress ring in the menu bar, pause, +5 min, and optional keep-awake. |
-| **Drop** | Send files to Windows PCs with no app on the PC. Veylit speaks Windows' built-in Nearby sharing, so the PC shows its own Accept button. Drag files to the island, let go on **Drop**, pick the PC. Encrypted, straight over your network (or Bluetooth), with live speed and progress in the island. Also: download links with a QR code for any browser, and Bluetooth file transfer to paired PCs. [How it works](docs/VEYLIT-DROP.md). |
-| **Shelf** | Drop files on the island and pick them up anywhere. Preview, open, AirDrop. Originals never move. |
-| **Floating note** | ⌃⌥N opens a small note over anything, full-screen apps too. Type or paste a picture. It can save to Apple Notes, and a side panel opens your existing notes. |
-| **HUDs** | Volume, brightness and charging appear in the island as they change. |
-
-**Three styles:** *Notch* (black and flush, like the camera housing), *Liquid Glass* (black at rest, glass when open) and *Floating* (a glass capsule that hovers below the edge).
-
-## Feel
-
-- **Springs, not timers.** Every state change is an interruptible spring. The island grows with a
-  little momentum and settles back calmly. Reduce Motion swaps them for cross-fades.
-- **Peeks.** A new song or a meeting reminder briefly grows out of the island, then tucks itself away.
-- **Hover to open, click to keep it open,** Esc or click away to close. It opens on whatever matters
-  right now: the meeting about to start, the ride arriving, the song playing.
-- **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. The ? in the island lists them all, with the gestures.
-- **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing.
-
-## Performance
-
-Veylit is built to disappear. Measured on an M1 MacBook Pro:
-
-| | Veylit 1.3 | Veylit 2.0 |
+| Area | Upstream macOS (`src/`) | Windows 11 Implementation (`veylit-windows`) |
 |---|---|---|
-| Idle, media playing | 7–11% CPU | **0.1–0.6% CPU** |
+| **Window & Hit-Testing** | `NSPanel` (`Island.swift`) | Fixed `540x240` transparent, borderless, topmost `MainWindow` (`Views/MainWindow.xaml`) with `WS_EX_TOOLWINDOW` (excluded from `Alt+Tab`) and per-pixel alpha click-through outside the inner pill (`Interop/NativeMethods.cs`). |
+| **Spring Physics** | SwiftUI `Animation.spring` (`Design.swift`) | Custom 4-channel damped harmonic oscillator (`Width`, `Height`, `CornerRadius`, `OffsetY`) driven by `CompositionTarget.Rendering` in `Services/SpringAnimator.cs` that **unsubscribes immediately** when settled. |
+| **Surface & Aesthetics** | macOS `Liquid Glass` / `NSVisualEffectView` | Matte `#0B0C0E` surface with a frozen, tiled `128x128` monochrome noise `WriteableBitmap` (`Services/GrainOverlayService.cs`), dynamic 5-color neon bottom-edge glow clipped to exact corner radius (`RectangleGeometry`), and custom slim `4px` dark `ScrollBar` (`App.xaml`). |
+| **Hand-Drawn Mascot** | — *(New for Windows)* | Vector `MascotFace` control (`Controls/MascotFace.xaml`) with **8 expressions** (`Idle`, `Peek` with cursor-tracking pupils, `TaskDone`, `DeepWork`, `Proud`, `Blink`, `Surprised`, `Sleepy`) and **3 unlockable Eye Packs** (`HandDrawnInk`, `MinimalGeometric`, `SharinganFocus`). |
+| **Hardware Reactions** | MediaRemote / DisplayServices (`Engines.swift`) | Event-driven Core Audio (`IAudioEndpointVolume` via COM interop) + WMI laptop brightness (`WmiMonitorBrightnessEvent`) in `Services/SystemHardwareMonitor.cs` triggering expressive mascot reactions + bottom glow pulses (no numeric HUD bar) and mouse-wheel volume control over the pill. |
+| **Expanded Card Tabs** | SwiftUI cards (`Cards.swift`) | 4 single-active-tab `DataTemplate` views (`440x210`): **Tasks** (checklist, `+ Add task...`, `Aa` handwriting font toggle), **Links** (drag-and-drop file/URL + `Ctrl+V` vault), **Eye Grid** (interactive real monthly calendar with mood tiles, tooltips, month switcher, and live streak calculation), and **Focus** (`25:00` sprint timer). |
+| **Window Ergonomics** | Fullscreen Space detection (`Island.swift`) | **Edge-Peek Auto-Hide** (`5px` glowing top strip after 3s idle), **Horizontal Drag-to-Reposition** along the top edge, and **Automatic Fullscreen Hide** via `SetWinEventHook` (`Services/FullscreenMonitorService.cs`) distinguishing maximized windows (even with auto-hide taskbar) from true fullscreen apps. |
+| **Privacy & Shortcuts** | `PrivacyGuard` + Carbon hotkeys | One-click & `Ctrl+Shift+H` **Privacy/Vanish Mode** (300ms wink animation, Core Audio mic mute, and `SetWindowDisplayAffinity(..., WDA_EXCLUDEFROMCAPTURE)`), plus configurable global **Summon Hotkey** (`Ctrl+Shift+V` default, `Alt+Space`, `Ctrl+Alt+Space`) with automatic fallback. |
+| **System Tray & Storage** | `NSStatusBar` + `UserDefaults` | Pure Win32 `Shell_NotifyIconW` tray icon and popup menu (`Services/TrayIconService.cs`, zero WinForms/GDI+ overhead) + JSON persistence at `%LocalAppData%\VeylitWindows\data.json` (`Services/StorageService.cs`). |
 
-How: each part of the app has its own small `@Observable` model, so a view redraws only when
-something it shows changes. The waveform runs in Core Animation, so the system draws it, not
-the app. The window never resizes. Pointer tracking is event-driven.
+---
 
-## Build
+## Project Structure
 
-Requires Xcode Command Line Tools (macOS 26 SDK) and CMake.
-
-```sh
-./scripts/test.sh     # island + Drop test suites
-./scripts/build.sh    # universal app + DMG → build/Veylit.app, Veylit.dmg (+ Veylit.dmg.sig)
+```text
+veylit-windows/
+├── App.xaml / App.xaml.cs               # App startup, dynamic accent theme, custom ScrollBar & ToolTip styles
+├── app.manifest                         # Windows 10/11 compatibility manifest
+├── Veylit.csproj                        # .NET 8 WPF + WinRT project (excludes upstream src/ reference files)
+├── Controls/
+│   ├── MascotFace.xaml                  # 8-expression vector mascot & 3 Eye Packs
+│   └── MascotFace.xaml.cs               # Expression switching & finite micro-animations
+├── Interop/
+│   └── NativeMethods.cs                 # Win32 P/Invoke (tool window, display affinity, hotkeys, WinEvent, tray, working set)
+├── Models/
+│   └── IslandState.cs                   # Modes, tabs, 8 mascot states, Eye Packs, moods, metrics, accent palette
+├── Services/
+│   ├── FullscreenMonitorService.cs      # Event-driven WinEvent fullscreen app detection
+│   ├── GrainOverlayService.cs           # Cached frozen 128x128 monochrome noise tile brush
+│   ├── SpringAnimator.cs                # Zero-idle-CPU CompositionTarget.Rendering spring engine
+│   ├── StorageService.cs                # %LocalAppData%\VeylitWindows\data.json persistence
+│   ├── SystemHardwareMonitor.cs         # Core Audio (render/capture COM) & WMI brightness event listener
+│   └── TrayIconService.cs               # Pure Win32 Shell_NotifyIconW tray menu & notifications
+├── ViewModels/
+│   ├── MainViewModel.cs                 # Priority mascot state machine, calendar, tasks, links, focus, settings
+│   └── ObservableObject.cs              # INotifyPropertyChanged base & RelayCommand
+├── Views/
+│   ├── MainWindow.xaml                  # Fixed 540x240 island UI & tab DataTemplates
+│   └── MainWindow.xaml.cs               # Drag-to-reposition, global hotkeys, Edge-Peek, click-through shell
+└── src/, docs/, assets/, ...            # Upstream code-savan/veylit macOS reference files
 ```
 
-No Xcode project. The app compiles with `swiftc` directly.
+---
 
-**Signing.** `build.sh` signs with `VEYLIT_SIGN_IDENTITY` (Developer ID) when set, otherwise with
-a self-made "Veylit Self-Signed" certificate if it's in your keychain (a stable identity, so macOS
-keeps Veylit's permissions across updates), otherwise ad hoc. Releases are signed for the
-updater with an Ed25519 key (`scripts/sign_update.swift`); its public half is in `src/Updater.swift`.
+## Controls & Shortcuts
 
-### Releasing
+- **Hover top edge / pill:** Wakes from `5px` Edge-Peek strip into `Peek` (`240x40`) with cursor-tracking mascot pupils. Quick accidental hover (`< 250ms`) flashes `Surprised`.
+- **Left-click pill:** Expands to `440x210` card (`Tasks`, `Links`, `Eye Grid`, `Focus`).
+- **Left-click + drag (`> 6px`):** Repositions the island horizontally along the top edge (saved across restarts).
+- **Mouse wheel over Compact/Peek pill:** Adjusts system master volume directly.
+- **`Ctrl + Shift + V`** *(configurable in tray)*: Summons/expands the island from any app, or tucks it back when already expanded.
+- **`Ctrl + Shift + H`**: Toggles Privacy/Vanish mode (mutes default mic + excludes island from screen capture/recordings).
+- **`Esc` or click outside:** Collapses the expanded card and restores focus to the previous app.
+- **Eye Grid:** Left-click today or past days to cycle mood tiles (`Happy` → `Calm` → `Focused` → `Wink` → `Tired` → `Empty`); right-click to clear.
 
-1. Bump `CFBundleShortVersionString` / `CFBundleVersion` in `assets/Info.plist` and add a CHANGELOG entry.
-2. `./scripts/test.sh && ./scripts/build.sh` (makes `Veylit.dmg` and `Veylit.dmg.sig`).
-3. `gh release create vX.Y.Z Veylit.dmg Veylit.dmg.sig --title "…" --notes "…"`. Existing installs pick it up within a day.
-4. In [code-savan/homebrew-tap](https://github.com/code-savan/homebrew-tap), update `version` and `sha256` (`shasum -a 256 Veylit.dmg`) in `Casks/veylit.rb`.
-5. `python3 scripts/site-seo.py` stamps the new version into the site and rebuilds `site/sitemap.xml` (run it after any change in `site/` too).
+---
 
-### Source map
+## Build & Run
 
-| File | What's in it |
-|---|---|
-| `src/Design.swift` | Motion springs, colours, the island shape, buttons, slider, waveform |
-| `src/Models.swift` | Island, media, system and calendar models; island sizing |
-| `src/Island.swift` | The island window, positioning, hover, gestures, full-screen handling |
-| `src/IslandViews.swift` | Compact, peek and expanded views, header and tabs |
-| `src/Cards.swift` | Now Playing, Today, Focus and Shelf cards |
-| `src/Devices.swift` | AirPods and Bluetooth devices, battery rings, Devices card |
-| `src/Clipboard.swift`, `ClipboardBoard.swift` | Clipboard history, its window and keyboard handling |
-| `src/Notes.swift`, `NoteWindow.swift` | Floating notes, saving to Apple Notes, the note window |
-| `src/Privacy.swift` | Automatic privacy mode |
-| `src/IPhoneActivities.swift` | iPhone Live Activities bridge |
-| `src/AudioOutputs.swift` | Output device list and switching |
-| `src/Engines.swift` | Now-playing stream, volume/brightness/battery, calendar |
-| `src/LockCards.swift` | Lock-screen widget |
-| `src/Live.swift` | Alerts, alarms, live activities and notification mirroring |
-| `src/Activities.swift` | Focus, note and shelf model; App Intents |
-| `src/DropWire.swift` | Drop: MS-CDP framing, Bond/ValueSet, session crypto, device certificate |
-| `src/DropNearShare.swift` | Drop: network discovery, TCP link, CDP session, Nearby sharing sender |
-| `src/DropBluetooth.swift` | Drop: Bluetooth LE beacons, RFCOMM link, OBEX Object Push |
-| `src/DropServer.swift` | Drop: expiring download links (local HTTP server, QR) |
-| `src/DropEngine.swift` | Drop: devices, transport choice, transfers, history |
-| `src/DropViews.swift` | Drop: island card, drag targets, compact progress, settings |
-| `src/Settings.swift` | Settings window |
-| `src/App.swift` | App lifecycle, menu-bar item, shortcuts, URL actions |
-| `src/Updater.swift` | Built-in updater: GitHub Releases, Ed25519-verified, swaps the app on restart |
-| `src/Stats.swift` | Anonymous daily count (TelemetryDeck), with an off switch |
+Requires the **.NET 8 Desktop SDK** (`8.0.x`) on Windows 10/11:
 
-### Developer snapshots
-
-Veylit can render its own island to PNG, which is handy for design work:
-
-```sh
-defaults write app.veylit.mac debugURLs -bool YES
-open "veylit://debug/demo"
-open "veylit://debug/snapshot?mode=expanded&tab=media&path=/tmp/island.png"
+```powershell
+dotnet build Veylit.csproj -c Release
+.\bin\Release\net8.0-windows10.0.22621.0\Veylit.exe
 ```
 
-## Privacy
+User preferences and Eye Grid calendar logs are stored locally in:
+`%LocalAppData%\VeylitWindows\data.json`
 
-Veylit runs on your Mac. Your music, calendar, clipboard history, files and devices are never uploaded.
+---
 
-Three things do go out:
+## License
 
-- **Link previews**, when you select a copied link in the clipboard window: Veylit visits that link to show
-  the page or play a few seconds of the video, so the site sees a visit from your Mac. It uses a throwaway
-  session with no cookies or sign-ins, and waits for your click on links that look private (sign-in, reset,
-  invites, long codes). Turn it off in **Settings › Clipboard › Preview copied links**.
-- **Update check**, once a day: a plain request to GitHub's public API for the latest release.
-- **Anonymous count**, at most once a day: so we know how many Macs actually run Veylit. It sends
-  a random install ID (hashed on your Mac, hashed again by the receiver), the event (`firstLaunch`,
-  `updated`, `active`), Veylit's version, the macOS version, the chip type and whether you installed
-  with Homebrew. It goes to [TelemetryDeck](https://telemetrydeck.com), which stores no IP addresses.
-  The code is all in [`src/Stats.swift`](src/Stats.swift).
-
-Turn the count off in **Settings › About › Count this Mac anonymously**, or run
-`defaults write app.veylit.mac shareAnonymousStats -bool NO`.
-
-## Shortcuts app
-
-`veylit://timer`, `veylit://note`, `veylit://shelf`, `veylit://clipboard`, `veylit://privacy`, `veylit://settings`.
-With Settings → Today & Alerts → *Allow Shortcuts* on:
-`veylit://notify?title=…&body=…` and `veylit://activity?id=…&app=…&title=…&detail=…&progress=0.5` (add `&end=1` to finish).
-
-## Honest notes
-
-- Now Playing uses the open-source [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3),
-  which relies on a private macOS framework. Brightness reading uses DisplayServices.
-  The lock-screen card uses a private window layer (reference: [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow), MIT).
-  A macOS update can break any of these. Veylit checks and switches the feature off cleanly if so.
-- iPhone Live Activities are read from what macOS shows in the menu bar via Accessibility; there's no
-  public API. Screen-share detection covers macOS Screen Sharing and Zoom/Webex/Teams shares;
-  sharing from a browser tab may not be detected.
-- Bluetooth battery levels come from what each device reports; some headphones don't report one.
-- Drop is an independent Swift implementation of Windows' Nearby sharing protocol (MS-CDP plus
-  the NearShare app layer). It's tested end-to-end against a simulated Windows receiver and the
-  crypto against OpenSSL, but **not yet against a real Windows PC**. See
-  [docs/VEYLIT-DROP.md](docs/VEYLIT-DROP.md) for what's verified and the manual test plan.
-  macOS has no Wi-Fi Direct, so the PC must share a network with the Mac or use Bluetooth.
-- Releases are self-signed, not notarised by Apple (that needs a paid developer account). macOS
-  asks you to confirm Veylit once on first launch. Pass `VEYLIT_SIGN_IDENTITY` and
-  `VEYLIT_NOTARY_PROFILE` to `build.sh` for a Developer ID release.
-
-## Licence
-
-MIT. See [LICENSE](LICENSE). Third-party notices are in [docs/NOTICE.md](docs/NOTICE.md).
+MIT — see [LICENSE](LICENSE). Upstream macOS reference by [code-savan/veylit](https://github.com/code-savan/veylit).

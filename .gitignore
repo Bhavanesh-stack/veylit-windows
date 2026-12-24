@@ -1,6 +1,10 @@
 # Build output
 build/
 dist/
+bin/
+obj/
+.vs/
+*.user
 *.dmg
 assets/adapter/
 
