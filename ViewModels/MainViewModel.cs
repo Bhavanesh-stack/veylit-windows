@@ -1680,6 +1680,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void SaveSettings()
     {
+        var existing = StorageService.Load();
         StorageService.Save(new VeylitStorageData
         {
             SelectedAccentHex = SelectedAccentHex,
@@ -1689,6 +1690,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             AutoHideEdgePeek = _autoHideEdgePeek,
             WindowLeftOffset = _windowLeftOffset,
             SummonHotkey = _summonHotkey,
+            LaunchAtStartup = existing.LaunchAtStartup,
             EyeGridEntries = _eyeGridEntries
         });
     }

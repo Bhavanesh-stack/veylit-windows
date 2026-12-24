@@ -68,6 +68,8 @@ public sealed class TrayIconService : IDisposable
             szTip = "Veylit"
         };
         NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_ADD, ref nid);
+
+        EnsureDefaultStartupRegistration();
     }
 
     public void ShowNotification(string title, string message)
@@ -389,6 +391,21 @@ public sealed class TrayIconService : IDisposable
         }
     }
 
+    private static void EnsureDefaultStartupRegistration()
+    {
+        var data = StorageService.Load();
+        if (data.LaunchAtStartup is null)
+        {
+            SetLaunchAtStartup(true);
+            data.LaunchAtStartup = true;
+            StorageService.Save(data);
+        }
+        else if (data.LaunchAtStartup == true && !IsLaunchAtStartupEnabled())
+        {
+            SetLaunchAtStartup(true);
+        }
+    }
+
     private static bool IsLaunchAtStartupEnabled()
     {
         try
@@ -404,12 +421,22 @@ public sealed class TrayIconService : IDisposable
 
     private static void ToggleLaunchAtStartup()
     {
+        bool next = !IsLaunchAtStartupEnabled();
+        SetLaunchAtStartup(next);
+
+        var data = StorageService.Load();
+        data.LaunchAtStartup = next;
+        StorageService.Save(data);
+    }
+
+    private static void SetLaunchAtStartup(bool enabled)
+    {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
             if (key is null) return;
 
-            if (IsLaunchAtStartupEnabled())
+            if (!enabled)
             {
                 key.DeleteValue("Veylit", throwOnMissingValue: false);
             }

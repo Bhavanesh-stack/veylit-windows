@@ -26,6 +26,7 @@ public sealed class VeylitStorageData
     public bool AutoHideEdgePeek { get; set; } = true;
     public double WindowLeftOffset { get; set; }
     public SummonHotkeyOption SummonHotkey { get; set; } = SummonHotkeyOption.CtrlShiftV;
+    public bool? LaunchAtStartup { get; set; }
     public Dictionary<string, EyeGridLogEntry> EyeGridEntries { get; set; } = new(StringComparer.Ordinal);
 }
 
