@@ -57,9 +57,11 @@ public partial class App : Application
 
         Color full = Color.FromArgb(0xFF, target.R, target.G, target.B);
         Color transparent = Color.FromArgb(0x00, target.R, target.G, target.B);
-        Color soft = Color.FromArgb(0x2E, target.R, target.G, target.B);
-        Color wash = Color.FromArgb(0x28, target.R, target.G, target.B);
-        Color focusBorder = Color.FromArgb(0x99, target.R, target.G, target.B);
+        Color soft = Color.FromArgb(0x28, target.R, target.G, target.B);
+        Color focusBorder = Color.FromArgb(0x88, target.R, target.G, target.B);
+        Color rimGlow = Color.FromArgb(0x7A, target.R, target.G, target.B);
+        Color whisperCenter = Color.FromArgb(0x1C, target.R, target.G, target.B);
+        Color whisperMid = Color.FromArgb(0x0A, target.R, target.G, target.B);
 
         Resources["AccentColor"] = full;
 
@@ -73,29 +75,16 @@ public partial class App : Application
         if (Resources["BottomGlowLineBrush"] is LinearGradientBrush lineBrush && lineBrush.GradientStops.Count >= 4)
         {
             AnimateStop(lineBrush.GradientStops[0], transparent, duration, ease, animate);
-            AnimateStop(lineBrush.GradientStops[1], full, duration, ease, animate);
-            AnimateStop(lineBrush.GradientStops[2], full, duration, ease, animate);
+            AnimateStop(lineBrush.GradientStops[1], rimGlow, duration, ease, animate);
+            AnimateStop(lineBrush.GradientStops[2], rimGlow, duration, ease, animate);
             AnimateStop(lineBrush.GradientStops[3], transparent, duration, ease, animate);
         }
 
-        if (Resources["BottomGlowWashBrush"] is LinearGradientBrush washBrush && washBrush.GradientStops.Count >= 2)
+        if (Resources["BottomGlowWashBrush"] is RadialGradientBrush washBrush && washBrush.GradientStops.Count >= 3)
         {
-            AnimateStop(washBrush.GradientStops[0], wash, duration, ease, animate);
-            AnimateStop(washBrush.GradientStops[1], transparent, duration, ease, animate);
-        }
-    }
-
-    private static void AnimateBrush(SolidColorBrush? brush, Color target, TimeSpan duration, IEasingFunction ease, bool animate)
-    {
-        if (brush is null || brush.IsFrozen) return;
-        if (!animate)
-        {
-            brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
-            brush.Color = target;
-        }
-        else
-        {
-            brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(target, duration) { EasingFunction = ease });
+            AnimateStop(washBrush.GradientStops[0], whisperCenter, duration, ease, animate);
+            AnimateStop(washBrush.GradientStops[1], whisperMid, duration, ease, animate);
+            AnimateStop(washBrush.GradientStops[2], transparent, duration, ease, animate);
         }
     }
 
@@ -113,8 +102,23 @@ public partial class App : Application
         }
     }
 
+    private static void AnimateBrush(SolidColorBrush? brush, Color target, TimeSpan duration, IEasingFunction ease, bool animate)
+    {
+        if (brush is null || brush.IsFrozen) return;
+        if (!animate)
+        {
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+            brush.Color = target;
+        }
+        else
+        {
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(target, duration) { EasingFunction = ease });
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        _viewModel?.FlushSave();
         _trayIconService?.Dispose();
         _viewModel?.Dispose();
         if (_ownsMutex)

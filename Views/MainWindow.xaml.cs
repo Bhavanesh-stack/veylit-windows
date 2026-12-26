@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Veylit.Interop;
@@ -40,6 +41,7 @@ public partial class MainWindow : Window
     private NativeMethods.POINT _dragStartScreenPx;
     private double _dragStartWindowLeft;
     private DateTime _ignoreDeactivateUntilUtc = DateTime.MinValue;
+    private bool _isScrubbingMedia;
 
     public MainWindow(MainViewModel viewModel, Action<string, string>? showTrayNotification = null)
     {
@@ -56,6 +58,7 @@ public partial class MainWindow : Window
         _viewModel.CollapsedRequested += OnCollapsedRequested;
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        Closing += (_, _) => _viewModel.FlushSave();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -86,6 +89,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _viewModel.FlushSave();
+
         if (_hwnd != IntPtr.Zero)
         {
             if (_privacyHotKeyRegistered)
@@ -115,9 +120,11 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    private void Window_Loaded(object sender, RoutedEventArgs e)
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        await _viewModel.InitializeServicesAsync();
+
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
             GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
             NativeMethods.TrimWorkingSet();
@@ -314,12 +321,7 @@ public partial class MainWindow : Window
 
     private void IslandPill_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        double w = Math.Max(0, e.NewSize.Width - 2);
-        double h = Math.Max(0, e.NewSize.Height - 2);
-        double r = Math.Max(0, _viewModel.PillCornerRadius.TopLeft - 1);
-        PillClipGeometry.Rect = new Rect(0, 0, w, h);
-        PillClipGeometry.RadiusX = r;
-        PillClipGeometry.RadiusY = r;
+        // Notch geometry & clip are bound smoothly through NotchGeometryConverter.
     }
 
     private void IslandPill_MouseEnter(object sender, MouseEventArgs e)
@@ -461,12 +463,114 @@ public partial class MainWindow : Window
         }
     }
 
+    private void LinkInputTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            _viewModel.AddLinkFromInputs();
+            e.Handled = true;
+        }
+    }
+
     private void LinkPill_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.DataContext is LinkItemViewModel link)
+        if (e.OriginalSource is DependencyObject source &&
+            (FindAncestor<ButtonBase>(source) is not null || FindAncestor<TextBox>(source) is not null))
+        {
+            return;
+        }
+
+        if (sender is FrameworkElement fe && fe.DataContext is LinkItemViewModel link && !link.IsEditing)
         {
             _viewModel.OpenLinkCommand.Execute(link);
             e.Handled = true;
+        }
+    }
+
+    private void LinkPill_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is LinkItemViewModel link)
+        {
+            _viewModel.BeginEditLink(link);
+            e.Handled = true;
+        }
+    }
+
+    private void LinkEditTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is TextBox tb && e.NewValue is true)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                tb.Focus();
+                tb.SelectAll();
+            });
+        }
+    }
+
+    private void LinkEditTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not LinkItemViewModel link)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            _viewModel.CommitLinkEdit(link);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _viewModel.CancelLinkEdit(link);
+            e.Handled = true;
+        }
+    }
+
+    private void LinkEditTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is LinkItemViewModel link)
+        {
+            _viewModel.CommitLinkEdit(link);
+        }
+    }
+
+    private void FloatingNavDock_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            var duration = TimeSpan.FromMilliseconds(210);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            FloatingNavDock.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = ease });
+            DockSlideTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-8.0, 0.0, duration) { EasingFunction = ease });
+        }
+        else
+        {
+            FloatingNavDock.BeginAnimation(OpacityProperty, null);
+            DockSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        }
+    }
+
+    private void MediaScrubSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isScrubbingMedia = true;
+        _viewModel.BeginMediaScrub();
+    }
+
+    private void MediaScrubSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isScrubbingMedia)
+        {
+            _viewModel.PreviewMediaScrub(e.NewValue);
+        }
+    }
+
+    private void MediaScrubSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_isScrubbingMedia && sender is Slider slider)
+        {
+            _isScrubbingMedia = false;
+            _viewModel.CommitMediaScrub(slider.Value);
         }
     }
 

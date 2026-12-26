@@ -24,8 +24,8 @@ public static class GrainOverlayService
         for (int i = 0; i < pixels.Length; i += 4)
         {
             seed = unchecked(seed * 1664525u + 1013904223u);
-            byte luma = (byte)(180 + ((seed >> 24) & 0x3F));
-            byte alpha = (byte)(((seed >> 16) & 0x07) + 4); // 4..11 alpha (~2-4%)
+            byte luma = (byte)(190 + ((seed >> 24) & 0x3F));
+            byte alpha = (byte)(((seed >> 16) & 0x03) + 5); // 5..8 alpha (~2.5-3%)
 
             // Premultiplied BGRA
             byte premul = (byte)((luma * alpha) / 255);

@@ -1,0 +1,40 @@
+<UserControl x:Class="Veylit.Controls.MiniEqualizer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="18"
+             Height="14"
+             SnapsToDevicePixels="False"
+             IsHitTestVisible="False">
+    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Rectangle x:Name="Bar1" Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25"
+                       Fill="{Binding BarBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       Margin="0,0,2,0" RenderTransformOrigin="0.5,0.5">
+                <Rectangle.RenderTransform>
+                    <ScaleTransform x:Name="Bar1Scale" ScaleY="0.2" />
+                </Rectangle.RenderTransform>
+            </Rectangle>
+            <Rectangle x:Name="Bar2" Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25"
+                       Fill="{Binding BarBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       Margin="0,0,2,0" RenderTransformOrigin="0.5,0.5">
+                <Rectangle.RenderTransform>
+                    <ScaleTransform x:Name="Bar2Scale" ScaleY="0.2" />
+                </Rectangle.RenderTransform>
+            </Rectangle>
+            <Rectangle x:Name="Bar3" Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25"
+                       Fill="{Binding BarBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       Margin="0,0,2,0" RenderTransformOrigin="0.5,0.5">
+                <Rectangle.RenderTransform>
+                    <ScaleTransform x:Name="Bar3Scale" ScaleY="0.2" />
+                </Rectangle.RenderTransform>
+            </Rectangle>
+            <Rectangle x:Name="Bar4" Width="2.5" Height="12" RadiusX="1.25" RadiusY="1.25"
+                       Fill="{Binding BarBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       RenderTransformOrigin="0.5,0.5">
+                <Rectangle.RenderTransform>
+                    <ScaleTransform x:Name="Bar4Scale" ScaleY="0.2" />
+                </Rectangle.RenderTransform>
+            </Rectangle>
+        </StackPanel>
+    </Grid>
+</UserControl>

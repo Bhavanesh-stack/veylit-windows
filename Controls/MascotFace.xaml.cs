@@ -2,18 +2,23 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using Veylit.Models;
 
 namespace Veylit.Controls;
 
 /// <summary>
-/// Multi-pack vector mascot face rendering all 8 expressions (Idle, Peek, TaskDone,
-/// DeepWork, Proud, Blink, Surprised, Sleepy) with cursor-reactive Peek pupils and
-/// finite reaction animations that settle to 0% idle CPU.
+/// Sprite-sheet mascot face powered by cropped white-on-transparent frames from assets/face.jpg.
+/// Supports subtle cursor look shifts and finite spring/bounce reaction animations (zero idle CPU).
 /// </summary>
 public partial class MascotFace : UserControl
 {
-    private static readonly Brush DefaultInkBrush = CreateFrozenInkBrush();
+    public static readonly DependencyProperty SpriteSourceProperty =
+        DependencyProperty.Register(
+            nameof(SpriteSource),
+            typeof(BitmapSource),
+            typeof(MascotFace),
+            new PropertyMetadata(null));
 
     public static readonly DependencyProperty ExpressionProperty =
         DependencyProperty.Register(
@@ -27,14 +32,14 @@ public partial class MascotFace : UserControl
             nameof(EyePack),
             typeof(EyePack),
             typeof(MascotFace),
-            new PropertyMetadata(EyePack.HandDrawnInk, OnEyePackChanged));
+            new PropertyMetadata(EyePack.HandDrawnInk));
 
     public static readonly DependencyProperty StrokeBrushProperty =
         DependencyProperty.Register(
             nameof(StrokeBrush),
             typeof(Brush),
             typeof(MascotFace),
-            new PropertyMetadata(DefaultInkBrush));
+            new PropertyMetadata(Brushes.White));
 
     public static readonly DependencyProperty PeekLookXProperty =
         DependencyProperty.Register(
@@ -64,26 +69,15 @@ public partial class MascotFace : UserControl
             typeof(MascotFace),
             new PropertyMetadata(MascotReactionKind.None));
 
-    private readonly Dictionary<MascotExpression, Canvas> _handDrawnGroups;
-
     public MascotFace()
     {
         InitializeComponent();
+    }
 
-        _handDrawnGroups = new Dictionary<MascotExpression, Canvas>
-        {
-            [MascotExpression.Idle] = IdleGroup,
-            [MascotExpression.Peek] = PeekGroup,
-            [MascotExpression.TaskDone] = TaskDoneGroup,
-            [MascotExpression.DeepWork] = DeepWorkGroup,
-            [MascotExpression.Proud] = ProudGroup,
-            [MascotExpression.Blink] = BlinkGroup,
-            [MascotExpression.Surprised] = SurprisedGroup,
-            [MascotExpression.Sleepy] = SleepyGroup
-        };
-
-        ApplyEyePack(EyePack);
-        ApplyExpressionVisuals(Expression, animate: false);
+    public BitmapSource? SpriteSource
+    {
+        get => (BitmapSource?)GetValue(SpriteSourceProperty);
+        set => SetValue(SpriteSourceProperty, value);
     }
 
     public MascotExpression Expression
@@ -128,35 +122,27 @@ public partial class MascotFace : UserControl
         set => SetValue(ReactionKindProperty, value);
     }
 
-    private static Brush CreateFrozenInkBrush()
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(0xF2, 0xEF, 0xE7));
-        brush.Freeze();
-        return brush;
-    }
-
     private static void OnExpressionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is MascotFace face && e.NewValue is MascotExpression next)
         {
-            face.ApplyExpressionVisuals(next, animate: face.IsLoaded);
-        }
-    }
-
-    private static void OnEyePackChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is MascotFace face && e.NewValue is EyePack pack)
-        {
-            face.ApplyEyePack(pack);
-            face.ApplyExpressionVisuals(face.Expression, animate: false);
+            if (next != MascotExpression.Peek)
+            {
+                face.PeekShiftTransform.X = 0;
+                face.PeekShiftTransform.Y = 0;
+            }
+            else
+            {
+                face.UpdatePeekShift();
+            }
         }
     }
 
     private static void OnPeekLookChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is MascotFace face)
+        if (d is MascotFace face && face.Expression == MascotExpression.Peek)
         {
-            face.UpdatePeekPupilOffset();
+            face.UpdatePeekShift();
         }
     }
 
@@ -182,93 +168,31 @@ public partial class MascotFace : UserControl
         }
     }
 
-    private void ApplyEyePack(EyePack pack)
+    private void UpdatePeekShift()
     {
-        HandDrawnPackHost.Visibility = pack == EyePack.HandDrawnInk ? Visibility.Visible : Visibility.Collapsed;
-        MinimalPackHost.Visibility = pack == EyePack.MinimalGeometric ? Visibility.Visible : Visibility.Collapsed;
-        SharinganPackHost.Visibility = pack == EyePack.SharinganFocus ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void UpdatePeekPupilOffset()
-    {
-        double clampedX = Math.Clamp(PeekLookX, -2.0, 2.0);
-        double clampedY = Math.Clamp(PeekLookY, -2.0, 2.0);
-        PeekPupilTranslate.X = clampedX;
-        PeekPupilTranslate.Y = clampedY;
-
-        if (Expression == MascotExpression.Peek && EyePack == EyePack.MinimalGeometric)
-        {
-            MinPupilOffset.BeginAnimation(TranslateTransform.XProperty, null);
-            MinPupilOffset.BeginAnimation(TranslateTransform.YProperty, null);
-            MinPupilOffset.X = clampedX * 1.1;
-            MinPupilOffset.Y = clampedY * 1.1;
-        }
-    }
-
-    private void ApplyExpressionVisuals(MascotExpression target, bool animate)
-    {
-        foreach (var (expr, group) in _handDrawnGroups)
-        {
-            group.Visibility = expr == target ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        // MinimalGeometric & SharinganFocus adjustments per expression
-        (double px, double py, double ly, double ry) = target switch
-        {
-            MascotExpression.Peek => (Math.Clamp(PeekLookX, -2, 2), Math.Clamp(PeekLookY, -2, 2), 1.0, 1.0),
-            MascotExpression.TaskDone => (0.0, -1.2, 0.72, 0.72),
-            MascotExpression.DeepWork => (0.0, 0.4, 0.76, 0.76),
-            MascotExpression.Proud => (0.8, 0.0, 0.75, 0.16),
-            MascotExpression.Blink => (0.0, 0.0, 0.12, 0.12),
-            MascotExpression.Surprised => (0.0, 0.0, 1.18, 1.18),
-            MascotExpression.Sleepy => (0.0, 1.2, 0.38, 0.38),
-            _ => (0.0, 0.0, 1.0, 1.0)
-        };
-
-        double sharinganY = target == MascotExpression.Blink ? 0.12 : (target == MascotExpression.Sleepy ? 0.45 : 1.0);
-
-        var duration = TimeSpan.FromMilliseconds(animate ? 110 : 0);
-        if (!animate)
-        {
-            MinPupilOffset.X = px;
-            MinPupilOffset.Y = py;
-            MinLeftEyeScale.ScaleY = ly;
-            MinRightEyeScale.ScaleY = ry;
-            SharinganBlinkScale.ScaleY = sharinganY;
-        }
-        else
-        {
-            var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-            MinPupilOffset.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(px, duration) { EasingFunction = ease });
-            MinPupilOffset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(py, duration) { EasingFunction = ease });
-            MinLeftEyeScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(ly, duration) { EasingFunction = ease });
-            MinRightEyeScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(ry, duration) { EasingFunction = ease });
-            SharinganBlinkScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(sharinganY, duration) { EasingFunction = ease });
-        }
+        PeekShiftTransform.X = Math.Clamp(PeekLookX * 0.85, -1.8, 1.8);
+        PeekShiftTransform.Y = Math.Clamp(PeekLookY * 0.85, -1.6, 1.6);
     }
 
     public void PlayBounce()
     {
         var yAnim = new DoubleAnimationUsingKeyFrames();
         yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-4.5, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-        yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.2, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(240)), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
-        yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(360)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+        yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-4.2, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+        yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(230)), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+        yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(340)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
         var scaleAnim = new DoubleAnimationUsingKeyFrames();
         scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.16, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.96, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(240))));
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(360))));
+        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.96, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(230))));
+        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(340))));
 
         BounceTranslate.BeginAnimation(TranslateTransform.YProperty, yAnim);
         BounceScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
         BounceScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
     }
 
-    /// <summary>
-    /// Subtle 2px horizontal micro-shake for loud volume Surprised reactions.
-    /// </summary>
     public void PlayMicroShake()
     {
         var xAnim = new DoubleAnimationUsingKeyFrames();
@@ -281,19 +205,16 @@ public partial class MascotFace : UserControl
         BounceTranslate.BeginAnimation(TranslateTransform.XProperty, xAnim);
     }
 
-    /// <summary>
-    /// Tiny vertical pop for mid-range volume reactions.
-    /// </summary>
     public void PlayTinyPop()
     {
         var yAnim = new DoubleAnimationUsingKeyFrames();
         yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-2.5, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(90)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+        yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-2.4, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(90)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
         yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
         var scaleAnim = new DoubleAnimationUsingKeyFrames();
         scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.09, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(90))));
+        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.10, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(90))));
         scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220))));
 
         BounceTranslate.BeginAnimation(TranslateTransform.YProperty, yAnim);
@@ -301,9 +222,6 @@ public partial class MascotFace : UserControl
         BounceScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
     }
 
-    /// <summary>
-    /// Quick 300ms wink / vanish dip animation when Privacy Mode toggles.
-    /// </summary>
     public void PlayWinkVanish()
     {
         var scaleAnim = new DoubleAnimationUsingKeyFrames();

@@ -5,8 +5,8 @@
 <h1 align="center">Veylit Windows</h1>
 
 <p align="center">
-  A lightweight, native <b>Dynamic Island</b> for Windows 11 built with C# (.NET 8), WPF, and WinRT.<br/>
-  Inspired by <a href="https://github.com/code-savan/veylit">code-savan/veylit</a>, redesigned from the ground up for Windows laptops.
+  A fast, native <b>Dynamic Island</b> for Windows 11 built with C# (.NET 8), WPF, and WinRT.<br/>
+  Inspired by <a href="https://github.com/code-savan/veylit">code-savan/veylit</a>, redesigned as a flush MacBook split notch for Windows laptops.
 </p>
 
 ---
@@ -15,65 +15,51 @@
 
 | Compact (Idle) | Peek (Hover) |
 | :---: | :---: |
-| <img src="assets/ui-compact.png" alt="Compact pill" /> | <img src="assets/ui-peek.png" alt="Peek pill" /> |
+| <img src="assets/ui-compact.png" alt="Compact notch" /> | <img src="assets/ui-peek.png" alt="Peek notch" /> |
 
-| Tasks | Links |
+| Split Notch + Tasks | Link Vault |
 | :---: | :---: |
-| <img src="assets/ui-tasks.png" width="420" alt="Tasks tab" /> | <img src="assets/ui-links.png" width="420" alt="Links tab" /> |
+| <img src="assets/ui-tasks.png" width="440" alt="Tasks tab" /> | <img src="assets/ui-links.png" width="440" alt="Links tab" /> |
 
-| Eye Grid | Focus Timer |
-| :---: | :---: |
-| <img src="assets/ui-eye-grid.png" width="420" alt="Eye Grid tab" /> | <img src="assets/ui-focus.png" width="420" alt="Focus tab" /> |
+| Eye Grid | Focus Timer | Phone Link |
+| :---: | :---: | :---: |
+| <img src="assets/ui-eye-grid.png" width="280" alt="Eye Grid tab" /> | <img src="assets/ui-focus.png" width="280" alt="Focus tab" /> | <img src="assets/ui-phone.png" width="280" alt="Phone Link tab" /> |
 
 ---
 
 ## What It Does
 
-- **Sits at the top of your screen:** Shows a small pill with a hand-drawn mascot face and how many tasks you have left.
-- **Auto-hides to save space:** After 3 seconds of rest, it tucks up into a thin glowing line at the top edge so it never blocks browser tabs or window title bars. Touching or hovering the top edge slides it back down.
-- **4 simple tabs when you tap or click it:**
-  - **Tasks:** Quick daily checklist with `+ Add task...`, progress count, and an `Aa` button to switch between clean text and handwriting font.
-  - **Links:** Save your go-to websites or drop files (`Ctrl+V` works too) for one-click opening.
-  - **Eye Grid:** Monthly calendar where each day turns into a colored mood face when you click it or finish a task. Tracks your real streak automatically.
-  - **Focus:** 25-minute countdown timer with a play/pause button and progress bar.
-- **Reacts to your laptop:** Volume and brightness keys make the mascot blink, look surprised, squint, or get sleepy—no noisy slider bars needed. You can also scroll your mouse wheel over the small pill to change volume.
-- **Drag to move:** Hold left-click on the pill and drag left or right to place it anywhere along the top edge.
-- **Hides in fullscreen:** Automatically hides when you watch fullscreen videos or play games, and comes back when you exit.
-- **Privacy mode (`Ctrl+Shift+H`):** Mutes your microphone and hides the island from screen shares and recordings in one click.
-- **5 neon colors:** Click the small colored dot in the top-right corner to switch between Cyan, Mint, Purple, Amber, and Coral.
-- **Unlockable eye styles:** Switch between Ink, Minimal, and Sharingan eyes from the tray icon or Eye Grid footer.
+- **Flush MacBook Notch Shell:** Sits flat against the top edge of your screen (`Top = 0`) with smooth concave top corners, solid matte obsidian surfaces, and a floating icon dock underneath when opened.
+- **Live Media Player:** Connects directly to Spotify, YouTube, or any Windows media player using WinRT. Shows album art, track name, artist, a 4-bar animated equalizer, click-to-seek timeline bar, and Previous / Play-Pause / Next buttons.
+- **Sprite-Sheet Mascot (`assets/face.jpg`):** Automatically slices expressive hand-drawn faces from `assets/face.jpg` with crisp transparent edges. Reacts to tasks, music, volume, brightness, and clicks.
+- **5 Views in the Floating Dock:**
+  - **Tasks:** Daily checklist with `+ Add task...`, progress count, and an `Aa` handwriting font toggle.
+  - **Links:** Save websites or drop files (`Ctrl+V` works too). Automatically fetches real page titles in the background, and lets you right-click any chip to rename its purpose.
+  - **Eye Grid:** Real monthly calendar that logs a colorful mascot mood tile whenever you finish a task or click a day, tracking your streak automatically.
+  - **Focus:** 25-minute countdown timer with play/pause and progress bar.
+  - **Phone:** Shows recent Windows Phone Link notifications and wakes the notch on incoming calls.
+- **Google Antigravity Live Bridge:** Listens on `http://127.0.0.1:48912/antigravity/` and watches local Brain Markdown checklists so you can see active agent tools and step progress (e.g. `3/7`) right in the notch.
+- **Auto-Hide, Drag & Fullscreen Hide:** Tucks up cleanly when idle, slides down on top-edge hover, drags horizontally along the top edge, and hides automatically during fullscreen videos or games.
+- **Local Save & Logs:** Saves tasks, links, settings, and calendar history to `%LocalAppData%\VeylitWindows\data.json` and writes service diagnostics to `%LocalAppData%\VeylitWindows\services.log`.
 
 ---
 
 ## Controls & Shortcuts
 
-- **Tap or click the pill:** Open the full card
-- **Hover the top edge:** Slide the pill down from auto-hide
-- **Scroll wheel on small pill:** Turn volume up or down
-- **`Ctrl + Shift + V`:** Open or hide the island from any app *(can be changed to `Alt + Space` or `Ctrl + Alt + Space` in the tray menu)*
-- **`Ctrl + Shift + H`:** Mute mic + hide from screen share
-- **`Esc` or click outside:** Close the card
-- **System tray icon (right-click):** Toggle Island, Auto-Hide, Reset Position, Summon Hotkey, Eye Pack, Unlock All Packs, Exit
+- **Tap or click the notch:** Open the split card and floating bottom dock
+- **Hover the top edge:** Wake the notch from Edge-Peek auto-hide
+- **Scroll wheel on small notch:** Adjust system volume
+- **`Ctrl + Shift + V`:** Open or hide Veylit from any app *(customizable from the tray menu)*
+- **`Ctrl + Shift + H`:** Toggle Privacy Mode (mute mic + hide from screen share)
+- **`Esc` or click outside:** Close back to the compact notch
 
 ---
 
 ## Fast & Light on Your Laptop
 
-- **Zero idle CPU:** Animations stop completely as soon as the pill settles.
-- **Low memory:** Uses ~17 MB private memory and skips heavy blur effects so it runs smoothly on 8 GB RAM and Intel UHD graphics.
-- **Click-through:** The transparent area around the pill lets every click pass straight through to the app behind it.
-- **Local save file:** Settings and Eye Grid history are saved on your PC at `%LocalAppData%\VeylitWindows\data.json`.
-
----
-
-## What Changed From the Original Mac Repo
-
-The original `code-savan/veylit` repo is a Swift/SwiftUI app built only for macOS. This repo replaces the Mac app with a native Windows 11 version:
-
-- Rebuilt the entire app in **C# (.NET 8)**, **WPF**, and **Win32/WinRT** instead of Swift/AppKit.
-- Replaced macOS glass blur with a fast matte `#0B0C0E` surface, cached noise texture, and clipped neon glow so integrated GPUs stay fast.
-- Added the **8-expression hand-drawn mascot**, **unlockable Eye Packs**, **interactive Eye Grid calendar**, **handwriting font toggle**, **Edge-Peek auto-hide**, and **Win32 fullscreen + global hotkey** support.
-- Removed all macOS-only folders (`src/`, `site/`, `scripts/`, `tests/`, `third_party/`, and DMG assets) to keep the folder clean and small.
+- **Zero idle CPU:** All springs, timers, and equalizer bars stop completely when settled or paused.
+- **No heavy GPU blur:** Uses a crisp solid matte surface (`#FF0B0D12`) and a cached `128x128` noise texture so Intel UHD graphics stay fast on 8 GB RAM.
+- **Click-through:** Transparent regions outside the notch and floating dock pass every click straight through to apps underneath.
 
 ---
 
@@ -85,6 +71,27 @@ Requires **.NET 8 SDK** on Windows 10 or Windows 11:
 dotnet build Veylit.csproj -c Release
 .\bin\Release\net8.0-windows10.0.22621.0\Veylit.exe
 ```
+
+### Optional: Enable Live WinRT Phone Link Notifications (Sparse MSIX)
+
+Without package identity, Veylit reads Phone Link alerts from Windows' local notification database. To enable live WinRT `UserNotificationListener` events:
+
+1. Turn on **Developer Mode** in *Windows Settings → System → For developers*.
+2. Run:
+   ```powershell
+   .\Register-SparsePackage.ps1
+   ```
+3. Restart `Veylit.exe`.
+
+---
+
+## What Changed From the Original Mac Repo
+
+The original [code-savan/veylit](https://github.com/code-savan/veylit) repo is a Swift/SwiftUI app built for macOS. This Windows version:
+
+- Rebuilds the entire app natively in **C# (.NET 8)**, **WPF**, and **Win32/WinRT**.
+- Replaces macOS blur with a fast solid matte MacBook notch geometry (`NotchGeometryConverter`) and cached grain overlay.
+- Adds the **floating bottom icon dock**, **WinRT Media Player with scrubbing & 4-bar equalizer**, **Phone Link bridge**, **Antigravity Status Bridge**, **`assets/face.jpg` sprite mascot**, **Link Vault title fetcher**, and **real Eye Grid calendar**.
 
 ---
 

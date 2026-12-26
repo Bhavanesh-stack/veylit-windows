@@ -18,7 +18,8 @@ public enum IslandTab
     Tasks,
     Links,
     EyeGrid,
-    Focus
+    Focus,
+    Phone
 }
 
 /// <summary>
@@ -91,23 +92,24 @@ public sealed record AccentPaletteItem(string Name, string Hex);
 /// </summary>
 public static class IslandMetrics
 {
-    public const double WindowWidth = 540;
-    public const double WindowHeight = 240;
+    public const double WindowWidth = 660;
+    public const double WindowHeight = 295;
     public const double WindowTop = 0;
 
-    public const double PillRestTopOffset = 8;
+    public const double PillRestTopOffset = 0;
+    public const double NotchTopEarRadius = 12;
     public const double EdgePeekVisibleHeight = 6;
     public const double EdgePeekTopOffset = -(CompactHeight - EdgePeekVisibleHeight); // -28
 
-    public const double CompactWidth = 150;
+    public const double CompactWidth = 160;
     public const double CompactHeight = 34;
-    public const double CompactCornerRadius = 17;
+    public const double CompactCornerRadius = 16;
 
-    public const double PeekWidth = 240;
-    public const double PeekHeight = 40;
-    public const double PeekCornerRadius = 20;
+    public const double PeekWidth = 320;
+    public const double PeekHeight = 44;
+    public const double PeekCornerRadius = 21;
 
-    public const double ExpandedWidth = 440;
+    public const double ExpandedWidth = 600;
     public const double ExpandedHeight = 210;
     public const double ExpandedCornerRadius = 26;
 

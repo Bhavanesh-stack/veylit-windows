@@ -9,17 +9,23 @@
         <SolidColorBrush x:Key="AccentSoftBrush" Color="#2E00D2FF" />
         <SolidColorBrush x:Key="AccentFocusBorderBrush" Color="#9900D2FF" />
 
+        <!-- Whisper-soft accent glow & radial ambient tint (~10% opacity) for frosted notch glass -->
         <LinearGradientBrush x:Key="BottomGlowLineBrush" StartPoint="0,0.5" EndPoint="1,0.5">
             <GradientStop Color="#0000D2FF" Offset="0.0" />
-            <GradientStop Color="#FF00D2FF" Offset="0.35" />
-            <GradientStop Color="#FF00D2FF" Offset="0.65" />
+            <GradientStop Color="#7A00D2FF" Offset="0.32" />
+            <GradientStop Color="#7A00D2FF" Offset="0.68" />
             <GradientStop Color="#0000D2FF" Offset="1.0" />
         </LinearGradientBrush>
 
-        <LinearGradientBrush x:Key="BottomGlowWashBrush" StartPoint="0,1" EndPoint="0,0">
-            <GradientStop Color="#2800D2FF" Offset="0.0" />
+        <RadialGradientBrush x:Key="BottomGlowWashBrush"
+                             Center="0.5,1.0"
+                             GradientOrigin="0.5,1.0"
+                             RadiusX="0.68"
+                             RadiusY="0.92">
+            <GradientStop Color="#1C00D2FF" Offset="0.0" />
+            <GradientStop Color="#0A00D2FF" Offset="0.55" />
             <GradientStop Color="#0000D2FF" Offset="1.0" />
-        </LinearGradientBrush>
+        </RadialGradientBrush>
 
         <!-- Custom Minimal Dark ScrollBar (no repeat arrow buttons, slim 4px thumb) -->
         <Style TargetType="{x:Type ScrollBar}">

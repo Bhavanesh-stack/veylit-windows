@@ -6,16 +6,27 @@ using Veylit.Models;
 namespace Veylit.Services;
 
 /// <summary>
-/// Single persisted daily mood and task entry for the Eye Grid calendar.
+/// Persisted task item for Tasks tab.
+/// </summary>
+public sealed class TaskLogItem
+{
+    public string Title { get; set; } = string.Empty;
+    public string TimeLabel { get; set; } = string.Empty;
+    public bool IsCompleted { get; set; }
+}
+
+/// <summary>
+/// Single persisted daily mood, sprite face index, and task count for the Eye Grid calendar.
 /// </summary>
 public sealed class EyeGridLogEntry
 {
     public MiniEyeMood? Mood { get; set; }
     public int TasksDone { get; set; }
+    public int? FaceIndex { get; set; }
 }
 
 /// <summary>
-/// Persisted user preferences and Eye Grid calendar history stored at %LocalAppData%\VeylitWindows\data.json.
+/// Persisted user state stored at %LocalAppData%\VeylitWindows\data.json.
 /// </summary>
 public sealed class VeylitStorageData
 {
@@ -26,57 +37,88 @@ public sealed class VeylitStorageData
     public bool AutoHideEdgePeek { get; set; } = true;
     public double WindowLeftOffset { get; set; }
     public SummonHotkeyOption SummonHotkey { get; set; } = SummonHotkeyOption.CtrlShiftV;
+    public IslandTab SelectedTab { get; set; } = IslandTab.Tasks;
     public bool? LaunchAtStartup { get; set; }
+    public List<TaskLogItem>? Tasks { get; set; }
+    public List<LinkItem>? Links { get; set; }
     public Dictionary<string, EyeGridLogEntry> EyeGridEntries { get; set; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>
-/// Lightweight JSON persistence helper for Veylit user preferences and Eye Grid history.
+/// Atomic JSON persistence helper for Veylit with error logging to storage.log.
 /// </summary>
 public static class StorageService
 {
+    private static readonly object SyncLock = new();
+
     private static readonly string DataDirectory =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VeylitWindows");
 
     private static readonly string DataFilePath = Path.Combine(DataDirectory, "data.json");
+    private static readonly string TempFilePath = Path.Combine(DataDirectory, "data.json.tmp");
+    private static readonly string LogFilePath = Path.Combine(DataDirectory, "storage.log");
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() }
     };
 
     public static VeylitStorageData Load()
     {
-        try
+        lock (SyncLock)
         {
-            if (!File.Exists(DataFilePath))
+            try
             {
+                Directory.CreateDirectory(DataDirectory);
+                if (!File.Exists(DataFilePath))
+                {
+                    return new VeylitStorageData();
+                }
+
+                string json = File.ReadAllText(DataFilePath);
+                var data = JsonSerializer.Deserialize<VeylitStorageData>(json, JsonOptions) ?? new VeylitStorageData();
+                data.EyeGridEntries ??= new Dictionary<string, EyeGridLogEntry>(StringComparer.Ordinal);
+                return data;
+            }
+            catch (Exception ex)
+            {
+                LogError("Load", ex);
                 return new VeylitStorageData();
             }
-
-            string json = File.ReadAllText(DataFilePath);
-            var data = JsonSerializer.Deserialize<VeylitStorageData>(json, JsonOptions) ?? new VeylitStorageData();
-            data.EyeGridEntries ??= new Dictionary<string, EyeGridLogEntry>(StringComparer.Ordinal);
-            return data;
-        }
-        catch
-        {
-            return new VeylitStorageData();
         }
     }
 
     public static void Save(VeylitStorageData data)
     {
+        lock (SyncLock)
+        {
+            try
+            {
+                Directory.CreateDirectory(DataDirectory);
+                string json = JsonSerializer.Serialize(data, JsonOptions);
+                File.WriteAllText(TempFilePath, json);
+                File.Move(TempFilePath, DataFilePath, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                LogError("Save", ex);
+            }
+        }
+    }
+
+    private static void LogError(string operation, Exception ex)
+    {
         try
         {
             Directory.CreateDirectory(DataDirectory);
-            string json = JsonSerializer.Serialize(data, JsonOptions);
-            File.WriteAllText(DataFilePath, json);
+            string entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {operation} failed: {ex}{Environment.NewLine}";
+            File.AppendAllText(LogFilePath, entry);
         }
         catch
         {
-            // Ignore transient IO failures so UI responsiveness is never affected.
+            // Last-resort guard if disk itself is inaccessible.
         }
     }
 }
