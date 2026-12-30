@@ -32,6 +32,7 @@
 - **Flush MacBook Notch Shell:** Sits flat against the top edge of your screen (`Top = 0`) with smooth concave top corners, solid matte obsidian surfaces, and a floating icon dock underneath when opened.
 - **Live Media Player:** Connects directly to Spotify, YouTube, or any Windows media player using WinRT. Shows album art, track name, artist, a 4-bar animated equalizer, click-to-seek timeline bar, and Previous / Play-Pause / Next buttons.
 - **Sprite-Sheet Mascot (`assets/face.jpg`):** Automatically slices expressive hand-drawn faces from `assets/face.jpg` with crisp transparent edges. Reacts to tasks, music, volume, brightness, and clicks.
+- **Confetti & Smooth Micro-Animations:** Plays a lightweight confetti burst when you finish tasks or focus sessions, with crisp hover/press transitions that stop completely when idle so CPU stays near 0%.
 - **5 Views in the Floating Dock:**
   - **Tasks:** Daily checklist with `+ Add task...`, progress count, and an `Aa` handwriting font toggle.
   - **Links:** Save websites or drop files (`Ctrl+V` works too). Automatically fetches real page titles in the background, and lets you right-click any chip to rename its purpose.
