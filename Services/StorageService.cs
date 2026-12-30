@@ -13,6 +13,7 @@ public sealed class TaskLogItem
     public string Title { get; set; } = string.Empty;
     public string TimeLabel { get; set; } = string.Empty;
     public bool IsCompleted { get; set; }
+    public string? CompletedOn { get; set; }
 }
 
 /// <summary>
@@ -58,6 +59,9 @@ public static class StorageService
     private static readonly string TempFilePath = Path.Combine(DataDirectory, "data.json.tmp");
     private static readonly string LogFilePath = Path.Combine(DataDirectory, "storage.log");
 
+    // Set when an unreadable data.json could not be preserved; saving would destroy it.
+    private static bool _saveBlocked;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -85,6 +89,7 @@ public static class StorageService
             catch (Exception ex)
             {
                 LogError("Load", ex);
+                PreserveUnreadableFile();
                 return new VeylitStorageData();
             }
         }
@@ -94,6 +99,8 @@ public static class StorageService
     {
         lock (SyncLock)
         {
+            if (_saveBlocked) return;
+
             try
             {
                 Directory.CreateDirectory(DataDirectory);
@@ -105,6 +112,21 @@ public static class StorageService
             {
                 LogError("Save", ex);
             }
+        }
+    }
+
+    private static void PreserveUnreadableFile()
+    {
+        try
+        {
+            if (!File.Exists(DataFilePath)) return;
+            string backup = $"{DataFilePath}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
+            File.Copy(DataFilePath, backup, overwrite: false);
+        }
+        catch (Exception ex)
+        {
+            _saveBlocked = true;
+            LogError("Backup", ex);
         }
     }
 

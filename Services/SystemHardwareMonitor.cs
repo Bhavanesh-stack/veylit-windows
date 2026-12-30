@@ -84,6 +84,53 @@ public sealed class SystemHardwareMonitor : IDisposable
         }
     }
 
+    private IAudioEndpointVolume? ActivateDefaultEndpoint(EDataFlow flow, ERole role)
+    {
+        if (_enumerator is null) return null;
+        try
+        {
+            if (_enumerator.GetDefaultAudioEndpoint(flow, role, out IMMDevice? device) != 0 || device is null)
+            {
+                return null;
+            }
+
+            Guid iid = IID_IAudioEndpointVolume;
+            int hr = device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object? obj);
+            Marshal.ReleaseComObject(device);
+            return hr == 0 ? obj as IAudioEndpointVolume : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // The default device changes when headphones or a headset are plugged in.
+    private void RefreshCaptureEndpoint()
+    {
+        if (_disposed) return;
+        if (ActivateDefaultEndpoint(EDataFlow.eCapture, ERole.eCommunications) is { } latest)
+        {
+            _captureVolume = latest;
+        }
+    }
+
+    private void RefreshRenderEndpoint()
+    {
+        if (_disposed || ActivateDefaultEndpoint(EDataFlow.eRender, ERole.eMultimedia) is not { } latest) return;
+        try
+        {
+            if (_renderCallback is not null) _renderVolume?.UnregisterControlChangeNotify(_renderCallback);
+            _renderVolume = latest;
+            _renderCallback ??= new VolumeCallback(OnCoreAudioNotify);
+            latest.RegisterControlChangeNotify(_renderCallback);
+        }
+        catch
+        {
+            // Keep working with whatever endpoint is currently held.
+        }
+    }
+
     private void InitializeBrightnessWatcher()
     {
         try
@@ -136,6 +183,7 @@ public sealed class SystemHardwareMonitor : IDisposable
     /// </summary>
     public (int Percent, bool Muted)? AdjustVolume(float delta)
     {
+        RefreshRenderEndpoint();
         if (_renderVolume is null) return null;
 
         try
@@ -169,6 +217,7 @@ public sealed class SystemHardwareMonitor : IDisposable
     /// </summary>
     public bool SetMicrophoneMute(bool mute)
     {
+        RefreshCaptureEndpoint();
         if (_captureVolume is null) return false;
         try
         {
@@ -183,6 +232,7 @@ public sealed class SystemHardwareMonitor : IDisposable
 
     public bool GetMicrophoneMute()
     {
+        RefreshCaptureEndpoint();
         if (_captureVolume is null) return false;
         try
         {

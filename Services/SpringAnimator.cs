@@ -8,8 +8,8 @@ namespace Veylit.Services;
 /// </summary>
 public readonly record struct SpringPreset(double Stiffness, double Damping)
 {
-    public static readonly SpringPreset Grow = new(Stiffness: 305.0, Damping: 27.2);
-    public static readonly SpringPreset Peek = new(Stiffness: 430.0, Damping: 35.5);
+    public static readonly SpringPreset Grow = new(Stiffness: 305.0, Damping: 24.0);
+    public static readonly SpringPreset Peek = new(Stiffness: 430.0, Damping: 29.0);
     public static readonly SpringPreset Shrink = new(Stiffness: 500.0, Damping: 42.5);
 }
 

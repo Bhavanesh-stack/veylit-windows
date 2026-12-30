@@ -34,6 +34,9 @@ public sealed class TaskItemViewModel : ObservableObject
 
     public event Action<TaskItemViewModel, bool>? CompletionToggled;
 
+    /// <summary>yyyy-MM-dd the task was ticked, so unticking can give the point back.</summary>
+    public string? CompletedOn { get; set; }
+
     public required string Title
     {
         get => _title;
@@ -266,7 +269,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _isHiddenByFullscreen;
     private bool _isEdgePeeked;
     private bool _isDragging;
+    private bool _expandedByCall;
+    private int _celebrationNonce;
+    private int _linkRejectNonce;
     private bool _isPrivacyMode;
+    private bool _micWasMutedBeforePrivacy;
     private DateTime _hoverEnteredAtUtc = DateTime.MinValue;
     private DateTime _suppressHoverUntilUtc = DateTime.MinValue;
 
@@ -289,6 +296,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _peekSummaryText = string.Empty;
 
     // Eye Grid Calendar
+    private DateTime _calendarDay = DateTime.Today;
     private DateTime _displayedMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private int _eyeGridRowCount = 5;
     private int _trackedDays;
@@ -297,6 +305,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // Focus Timer
     private int _focusRemainingSeconds = DefaultFocusDurationSeconds;
     private bool _isFocusRunning;
+    private DateTime _focusEndsAtUtc;
 
     public ObservableCollection<IslandTabViewModel> Tabs { get; }
     public ObservableCollection<TaskItemViewModel> Tasks { get; }
@@ -732,6 +741,20 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string SelectedAccentHex => IslandMetrics.AccentPalette[_accentIndex].Hex;
     public string AccentTooltipText => "Cycle Neon Accent";
 
+    // --- One-shot UI effects ---
+
+    public int CelebrationNonce
+    {
+        get => _celebrationNonce;
+        private set => SetProperty(ref _celebrationNonce, value);
+    }
+
+    public int LinkRejectNonce
+    {
+        get => _linkRejectNonce;
+        private set => SetProperty(ref _linkRejectNonce, value);
+    }
+
     // --- Tasks & Handwriting Font Properties ---
 
     public string NewTaskTitle
@@ -1073,6 +1096,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public void OnPillMouseEnter()
     {
+        _expandedByCall = false; // the user is here now, so leave the card open
         RecordInteraction();
         _hoverExitTimer.Stop();
         _edgePeekTimer.Stop();
@@ -1170,6 +1194,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public void Collapse(bool restoreFocus, bool immediateEdgePeek = false)
     {
+        _expandedByCall = false;
         _hoverEnterTimer.Stop();
         _hoverExitTimer.Stop();
         _edgePeekTimer.Stop();
@@ -1233,7 +1258,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (IsPrivacyMode == enabled) return;
 
         IsPrivacyMode = enabled;
-        _hardwareMonitor.SetMicrophoneMute(enabled);
+        if (enabled)
+        {
+            _micWasMutedBeforePrivacy = _hardwareMonitor.GetMicrophoneMute();
+            _hardwareMonitor.SetMicrophoneMute(true);
+        }
+        else
+        {
+            _hardwareMonitor.SetMicrophoneMute(_micWasMutedBeforePrivacy);
+        }
         ScreenSharePrivacyChanged?.Invoke(enabled);
         TriggerTransient(MascotExpression.Proud, 900, MascotReactionKind.WinkVanish, pulseGlow: false);
     }
@@ -1348,6 +1381,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void LogTodayCompletion(MiniEyeMood defaultMood, bool incrementTaskCount)
     {
+        RefreshCalendarIfDayChanged();
         string todayKey = DateTime.Today.ToString("yyyy-MM-dd");
         if (!_eyeGridEntries.TryGetValue(todayKey, out EyeGridLogEntry? entry))
         {
@@ -1542,15 +1576,35 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RefreshTaskDerivedState();
         if (completed)
         {
+            task.CompletedOn = DateTime.Today.ToString("yyyy-MM-dd");
             LogTodayCompletion(MiniEyeMood.Happy, incrementTaskCount: true);
+            CelebrationNonce++;
             var expr = TasksRemainingCount == 0 ? MascotExpression.Proud : MascotExpression.TaskDone;
             TriggerTransient(expr, 1750, MascotReactionKind.Bounce, pulseGlow: true, randomizePool: true);
         }
         else
         {
+            UndoTodayCompletion(task);
             ResolveMascotState();
             SaveSettings();
         }
+    }
+
+    private void UndoTodayCompletion(TaskItemViewModel task)
+    {
+        RefreshCalendarIfDayChanged();
+        string todayKey = DateTime.Today.ToString("yyyy-MM-dd");
+        if (task.CompletedOn == todayKey &&
+            _eyeGridEntries.TryGetValue(todayKey, out EyeGridLogEntry? entry) &&
+            entry.TasksDone > 0)
+        {
+            entry.TasksDone--;
+            foreach (var cell in EyeGridDays)
+            {
+                if (cell.DateKey == todayKey) cell.TasksDoneCount = entry.TasksDone;
+            }
+        }
+        task.CompletedOn = null;
     }
 
     private void RefreshTaskDerivedState()
@@ -1663,6 +1717,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void OnPhoneLinkStateChanged()
     {
+        if (_expandedByCall && !_phoneLinkService.HasIncomingCall)
+        {
+            Collapse(restoreFocus: false);
+        }
+
         OnPropertyChanged(nameof(HasPhoneNotifications));
         OnPropertyChanged(nameof(IsPhoneAccessAllowed));
         OnPropertyChanged(nameof(PhoneStatusMessage));
@@ -1687,10 +1746,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             EffectiveVisibilityChanged?.Invoke(IsEffectivelyVisible);
         }
 
-        if (_mode != IslandMode.Expanded)
+        // Deliberately no ExpandedRequested: a call must not steal focus from what the user is typing in.
+        if (_mode != IslandMode.Expanded && !_isHiddenByFullscreen)
         {
             TransitionTo(IslandMode.Expanded, SpringPreset.Grow);
-            ExpandedRequested?.Invoke();
+            _expandedByCall = true;
         }
 
         TriggerTransient(
@@ -1710,6 +1770,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             NewLinkTitle = string.Empty;
             NewLinkUrl = string.Empty;
+        }
+        else
+        {
+            LinkRejectNonce++;
         }
     }
 
@@ -1926,6 +1990,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(FocusProgress));
             }
             IsFocusRunning = true;
+            _focusEndsAtUtc = DateTime.UtcNow.AddSeconds(_focusRemainingSeconds);
             _focusTimer.Start();
         }
         ResolveMascotState();
@@ -1946,7 +2011,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (_focusRemainingSeconds > 0)
         {
-            _focusRemainingSeconds--;
+            _focusRemainingSeconds = (int)Math.Max(0, Math.Ceiling((_focusEndsAtUtc - DateTime.UtcNow).TotalSeconds));
             OnPropertyChanged(nameof(FocusTimeText));
             OnPropertyChanged(nameof(FocusProgress));
         }
@@ -1956,6 +2021,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _focusTimer.Stop();
             IsFocusRunning = false;
             LogTodayCompletion(MiniEyeMood.Focused, incrementTaskCount: false);
+            CelebrationNonce++;
             TriggerTransient(MascotExpression.Proud, 1700, MascotReactionKind.Bounce, pulseGlow: true, revealFromEdgePeek: true);
         }
     }
@@ -2151,6 +2217,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void TransitionTo(IslandMode nextMode, SpringPreset preset)
     {
+        if (nextMode == IslandMode.Expanded) RefreshCalendarIfDayChanged();
         Mode = nextMode;
         _mediaService.SetExpandedVisible(nextMode == IslandMode.Expanded && IsEffectivelyVisible);
         if (nextMode != IslandMode.Compact)
@@ -2233,7 +2300,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             {
                 Title = t.Title,
                 TimeLabel = t.TimeLabel,
-                IsCompleted = t.IsCompleted
+                IsCompleted = t.IsCompleted,
+                CompletedOn = t.CompletedOn
             }).ToList(),
             Links = Links.Select(l => new LinkItem
             {
@@ -2275,7 +2343,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     Title = saved.Title,
                     TimeLabel = saved.TimeLabel,
-                    IsCompleted = saved.IsCompleted
+                    IsCompleted = saved.IsCompleted,
+                    CompletedOn = saved.CompletedOn
                 };
                 item.CompletionToggled += OnTaskCompletionToggled;
                 Tasks.Add(item);
@@ -2391,8 +2460,27 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void RefreshCalendarIfDayChanged()
+    {
+        DateTime today = DateTime.Today;
+        if (_calendarDay == today) return;
+
+        // Follow the new month only if the user was looking at the then-current one.
+        if (_displayedMonth == new DateTime(_calendarDay.Year, _calendarDay.Month, 1))
+        {
+            _displayedMonth = new DateTime(today.Year, today.Month, 1);
+        }
+
+        BuildMonthlyEyeGrid();
+        RecomputeEyeGridStats();
+        OnPropertyChanged(nameof(DisplayedMonthText));
+        OnPropertyChanged(nameof(CanGoNextMonth));
+        (NextMonthCommand as RelayCommand)?.RaiseCanExecuteChanged();
+    }
+
     private void BuildMonthlyEyeGrid()
     {
+        _calendarDay = DateTime.Today;
         EyeGridDays.Clear();
 
         DateTime today = DateTime.Today;
@@ -2478,6 +2566,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _antigravityBridge.StateChanged -= OnAntigravityStateChanged;
         _antigravityBridge.ProjectCompletedAllSteps -= OnAntigravityProjectCompletedAllSteps;
         _antigravityBridge.Dispose();
+        if (_isPrivacyMode) _hardwareMonitor.SetMicrophoneMute(_micWasMutedBeforePrivacy);
         _hardwareMonitor.Dispose();
         _spring.Dispose();
     }

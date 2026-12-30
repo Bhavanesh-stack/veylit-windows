@@ -100,6 +100,15 @@ public sealed partial class AntigravityBridgeService : IDisposable
     {
         try
         {
+            // Browsers attach Origin to cross-site POSTs; local hook scripts do not.
+            if (context.Request.Headers["Origin"] is not null ||
+                context.Request.ContentLength64 > 64 * 1024 ||
+                context.Request.ContentLength64 < 0 && context.Request.HasEntityBody)
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
+
             if (string.Equals(context.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
             {
                 using var reader = new StreamReader(context.Request.InputStream, context.Request.ContentEncoding ?? Encoding.UTF8);
@@ -170,6 +179,13 @@ public sealed partial class AntigravityBridgeService : IDisposable
             StopSettleTimer(project.ProjectName);
             project.IsLoading = false;
             project.CurrentAction = "Session ready";
+        }
+        else if (eventType.Equals("Stop", StringComparison.OrdinalIgnoreCase) ||
+                 eventType.Equals("SessionEnd", StringComparison.OrdinalIgnoreCase))
+        {
+            StopSettleTimer(project.ProjectName);
+            project.IsLoading = false;
+            project.CurrentAction = "Ready";
         }
         else
         {

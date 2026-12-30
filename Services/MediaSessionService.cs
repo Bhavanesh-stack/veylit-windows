@@ -184,7 +184,9 @@ public sealed class MediaSessionService : IDisposable
 
     private void OnMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
     {
-        if (!_disposed) _ = RefreshMediaAsync();
+        if (_disposed) return;
+        _lastArtworkKey = string.Empty; // players often deliver the new cover after the new title
+        _ = RefreshMediaAsync();
     }
 
     private void OnPlaybackInfoChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args)

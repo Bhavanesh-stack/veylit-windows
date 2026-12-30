@@ -314,6 +314,7 @@ public partial class MainWindow : Window
         _previousForegroundHwnd = IntPtr.Zero;
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
+            if (_viewModel.Mode != IslandMode.Expanded) _fullscreenMonitor?.Reevaluate();
             GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
             NativeMethods.TrimWorkingSet();
         });
@@ -636,6 +637,14 @@ public partial class MainWindow : Window
     {
         _viewModel.RecordInteraction();
 
+        if (e.Key == Key.Escape &&
+            Keyboard.FocusedElement is TextBox { DataContext: LinkItemViewModel { IsEditing: true } editing })
+        {
+            _viewModel.CancelLinkEdit(editing);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape && _viewModel.Mode != IslandMode.Compact)
         {
             _viewModel.Collapse(restoreFocus: true);
@@ -649,6 +658,8 @@ public partial class MainWindow : Window
             (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control &&
             Keyboard.FocusedElement is not TextBox)
         {
+            try
+            {
             if (Clipboard.ContainsFileDropList())
             {
                 var files = Clipboard.GetFileDropList();
@@ -663,6 +674,11 @@ public partial class MainWindow : Window
                 {
                     e.Handled = true;
                 }
+            }
+            }
+            catch (System.Runtime.InteropServices.ExternalException ex)
+            {
+                ServiceLog.Error("MainWindow", "Clipboard paste failed", ex);
             }
         }
     }

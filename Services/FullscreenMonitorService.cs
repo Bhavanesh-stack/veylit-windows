@@ -86,6 +86,13 @@ public sealed class FullscreenMonitorService : IDisposable
         });
     }
 
+    /// <summary>Re-raises the state after the island was force-shown over a fullscreen window.</summary>
+    public void Reevaluate()
+    {
+        _lastFullscreen = false;
+        EvaluateForegroundWindow();
+    }
+
     public void EvaluateForegroundWindow()
     {
         if (_disposed) return;

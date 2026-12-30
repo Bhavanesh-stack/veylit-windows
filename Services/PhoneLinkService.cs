@@ -238,7 +238,9 @@ public sealed class PhoneLinkService : IDisposable
             if (_disposed || !File.Exists(_wpnDbPath)) return;
 
             var rows = ReadLatestPhoneLinkRows(_wpnDbPath, _clearedOrderFloor);
-            if (_disposed || rows.Count == 0) return;
+            if (_disposed) return;
+            // An empty first read must still count as seeded, or the first real call is treated as history.
+            if (rows.Count == 0 && triggerWakeIfNewCall) return;
 
             await GetUiDispatcher().InvokeAsync(() =>
             {
@@ -646,7 +648,7 @@ public sealed class PhoneLinkService : IDisposable
     private static extern int GetCurrentPackageFullName(ref int packageFullNameLength, StringBuilder? packageFullName);
 
     [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-    private static extern int sqlite3_open_v2(string filename, out IntPtr db, int flags, string? zVfs);
+    private static extern int sqlite3_open_v2([MarshalAs(UnmanagedType.LPUTF8Str)] string filename, out IntPtr db, int flags, string? zVfs);
 
     [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern int sqlite3_close(IntPtr db);

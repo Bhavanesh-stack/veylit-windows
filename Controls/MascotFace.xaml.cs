@@ -182,15 +182,20 @@ public partial class MascotFace : UserControl
         yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(230)), new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
         yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(340)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
 
-        var scaleAnim = new DoubleAnimationUsingKeyFrames();
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.16, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.96, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(230))));
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(340))));
+        DoubleAnimationUsingKeyFrames Track(params (int Ms, double Value)[] frames)
+        {
+            var track = new DoubleAnimationUsingKeyFrames();
+            foreach (var (ms, value) in frames)
+            {
+                track.KeyFrames.Add(new EasingDoubleKeyFrame(value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)), new SineEase()));
+            }
+            return track;
+        }
 
         BounceTranslate.BeginAnimation(TranslateTransform.YProperty, yAnim);
-        BounceScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
-        BounceScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+        BounceScale.BeginAnimation(ScaleTransform.ScaleXProperty, Track((0, 1), (110, 0.86), (230, 1.22), (340, 0.95), (450, 1)));
+        BounceScale.BeginAnimation(ScaleTransform.ScaleYProperty, Track((0, 1), (110, 1.24), (230, 0.80), (340, 1.07), (450, 1)));
+        BounceRotate.BeginAnimation(RotateTransform.AngleProperty, Track((0, 0), (110, -14), (230, 11), (340, -6), (450, 0)));
     }
 
     public void PlayMicroShake()

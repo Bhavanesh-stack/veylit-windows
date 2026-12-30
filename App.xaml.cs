@@ -31,6 +31,13 @@ public partial class App : Application
             return;
         }
 
+        DispatcherUnhandledException += (_, args) =>
+        {
+            // A tray utility should log and carry on rather than vanish.
+            ServiceLog.Error("App", "Unhandled UI exception", args.Exception);
+            args.Handled = true;
+        };
+
         _viewModel = new MainViewModel();
         ApplyAccentColor(_viewModel.SelectedAccentHex, animate: false);
 

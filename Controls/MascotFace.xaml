@@ -10,6 +10,7 @@
         <Grid.RenderTransform>
             <TransformGroup>
                 <ScaleTransform x:Name="BounceScale" ScaleX="1" ScaleY="1" />
+                <RotateTransform x:Name="BounceRotate" Angle="0" />
                 <TranslateTransform x:Name="BounceTranslate" X="0" Y="0" />
             </TransformGroup>
         </Grid.RenderTransform>

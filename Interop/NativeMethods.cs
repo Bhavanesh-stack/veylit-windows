@@ -60,7 +60,8 @@ internal static class NativeMethods
     public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
     public const uint MONITOR_DEFAULTTOPRIMARY = 0x00000001;
 
-    public static readonly IntPtr HWND_MESSAGE = new(-3);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int RegisterWindowMessageW(string lpString);
 
     public delegate void WinEventDelegate(
         IntPtr hWinEventHook,

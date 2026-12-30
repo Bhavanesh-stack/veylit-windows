@@ -38,6 +38,8 @@ public sealed class TrayIconService : IDisposable
     private readonly Action _exitAction;
     private readonly HwndSource _messageWindow;
     private readonly IntPtr _hIcon;
+    private readonly int _taskbarCreatedMessage;
+    private bool _ignoreNextButtonUp;
     private bool _disposed;
 
     public TrayIconService(MainViewModel viewModel, Action exitAction)
@@ -47,7 +49,6 @@ public sealed class TrayIconService : IDisposable
 
         var parameters = new HwndSourceParameters("VeylitTrayMessageWindow")
         {
-            ParentWindow = NativeMethods.HWND_MESSAGE,
             Width = 0,
             Height = 0,
             WindowStyle = 0
@@ -56,7 +57,14 @@ public sealed class TrayIconService : IDisposable
         _messageWindow.AddHook(WndProc);
 
         _hIcon = CreatePillIcon();
+        _taskbarCreatedMessage = NativeMethods.RegisterWindowMessageW("TaskbarCreated");
+        AddTrayIcon();
 
+        EnsureDefaultStartupRegistration();
+    }
+
+    private void AddTrayIcon()
+    {
         var nid = new NativeMethods.NOTIFYICONDATA
         {
             cbSize = Marshal.SizeOf<NativeMethods.NOTIFYICONDATA>(),
@@ -68,8 +76,6 @@ public sealed class TrayIconService : IDisposable
             szTip = "Veylit"
         };
         NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_ADD, ref nid);
-
-        EnsureDefaultStartupRegistration();
     }
 
     public void ShowNotification(string title, string message)
@@ -92,7 +98,11 @@ public sealed class TrayIconService : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == CallbackMessageId)
+        if (_taskbarCreatedMessage != 0 && msg == _taskbarCreatedMessage)
+        {
+            AddTrayIcon();
+        }
+        else if (msg == CallbackMessageId)
         {
             int mouseMsg = lParam.ToInt32() & 0xFFFF;
             if (mouseMsg == NativeMethods.WM_RBUTTONUP || mouseMsg == NativeMethods.WM_CONTEXTMENU)
@@ -102,12 +112,15 @@ public sealed class TrayIconService : IDisposable
             }
             else if (mouseMsg == NativeMethods.WM_LBUTTONUP)
             {
-                _viewModel.HandleSummonHotkey();
+                // The button-up that ends a double-click must not re-summon what it just hid.
+                if (!_ignoreNextButtonUp) _viewModel.HandleSummonHotkey();
+                _ignoreNextButtonUp = false;
                 handled = true;
             }
             else if (mouseMsg == NativeMethods.WM_LBUTTONDBLCLK)
             {
                 _viewModel.ToggleVisibility();
+                _ignoreNextButtonUp = true;
                 handled = true;
             }
         }
@@ -219,12 +232,6 @@ public sealed class TrayIconService : IDisposable
                 NativeMethods.MF_POPUP,
                 new UIntPtr((ulong)hPackMenu.ToInt64()),
                 "Eye Pack");
-
-            NativeMethods.AppendMenuW(
-                hMenu,
-                NativeMethods.MF_STRING | (_viewModel.UnlockAllEyePacks ? NativeMethods.MF_CHECKED : 0),
-                new UIntPtr(CmdUnlockAllPacks),
-                "Unlock All Packs");
 
             NativeMethods.AppendMenuW(
                 hMenu,

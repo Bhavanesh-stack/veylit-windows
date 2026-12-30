@@ -85,6 +85,7 @@
 
         <!-- Chromeless clickable button wrapper for Mascot click-to-cycle -->
         <Style x:Key="MascotButtonStyle" TargetType="Button">
+            <Setter Property="ctrl:Fx.Bouncy" Value="True" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
@@ -116,6 +117,7 @@
 
         <!-- NotchNook-style Frosted Pill Tabs (compact for 5 tabs inside 325px column) -->
         <Style x:Key="TopTabButtonStyle" TargetType="Button">
+            <Setter Property="ctrl:Fx.Bouncy" Value="True" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="#88FFFFFF" />
             <Setter Property="BorderThickness" Value="0" />
@@ -154,6 +156,7 @@
 
         <!-- Floating Bottom Dock Monochrome Icon Button -->
         <Style x:Key="DockTabButtonStyle" TargetType="Button">
+            <Setter Property="ctrl:Fx.Bouncy" Value="True" />
             <Setter Property="Width" Value="26" />
             <Setter Property="Height" Value="26" />
             <Setter Property="Background" Value="Transparent" />
@@ -280,6 +283,7 @@
 
         <!-- Transport control circular button for Media Player -->
         <Style x:Key="TransportButtonStyle" TargetType="Button">
+            <Setter Property="ctrl:Fx.Bouncy" Value="True" />
             <Setter Property="Width" Value="28" />
             <Setter Property="Height" Value="28" />
             <Setter Property="Background" Value="#12FFFFFF" />
@@ -309,6 +313,7 @@
 
         <!-- Custom Translucent Checklist Checkbox -->
         <Style x:Key="TaskCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="ctrl:Fx.CheckPop" Value="True" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Template">
@@ -365,6 +370,7 @@
         </Style>
 
         <Style x:Key="MiniEditButtonStyle" TargetType="Button">
+            <Setter Property="ctrl:Fx.Bouncy" Value="True" />
             <Setter Property="Width" Value="18" />
             <Setter Property="Height" Value="18" />
             <Setter Property="Background" Value="Transparent" />
@@ -406,6 +412,7 @@
         </Style>
 
         <Style x:Key="MiniDeleteButtonStyle" TargetType="Button">
+            <Setter Property="ctrl:Fx.Bouncy" Value="True" />
             <Setter Property="Width" Value="18" />
             <Setter Property="Height" Value="18" />
             <Setter Property="Background" Value="Transparent" />
@@ -443,6 +450,7 @@
 
         <!-- 24x24 Circular Translucent Privacy / Vanish Button -->
         <Style x:Key="PrivacyButtonStyle" TargetType="Button">
+            <Setter Property="ctrl:Fx.Bouncy" Value="True" />
             <Setter Property="Width" Value="24" />
             <Setter Property="Height" Value="24" />
             <Setter Property="Background" Value="#14FFFFFF" />
@@ -482,6 +490,7 @@
         </Style>
 
         <Style x:Key="SubtleCloseButtonStyle" TargetType="Button">
+            <Setter Property="ctrl:Fx.Bouncy" Value="True" />
             <Setter Property="Width" Value="24" />
             <Setter Property="Height" Value="24" />
             <Setter Property="Background" Value="#14FFFFFF" />
@@ -514,7 +523,7 @@
 
         <!-- TAB 1 TEMPLATE: TASKS -->
         <DataTemplate x:Key="TasksTabTemplate" DataType="{x:Type vm:MainViewModel}">
-            <Grid>
+            <Grid ctrl:Fx.Entrance="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -587,7 +596,8 @@
                     <ItemsControl ItemsSource="{Binding Tasks}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:TaskItemViewModel}">
-                                <Border Background="Transparent"
+                                <Border ctrl:Fx.Entrance="True" ctrl:Fx.Stagger="45"
+                                        Background="Transparent"
                                         CornerRadius="7"
                                         Padding="4,3"
                                         Margin="0,1">
@@ -681,7 +691,7 @@
 
         <!-- TAB 2 TEMPLATE: LINK VAULT -->
         <DataTemplate x:Key="LinksTabTemplate" DataType="{x:Type vm:MainViewModel}">
-            <Grid>
+            <Grid ctrl:Fx.Entrance="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -689,6 +699,7 @@
 
                 <!-- Optional Purpose/Title + URL Input Bar (also accepts Ctrl+V & File/URL Drop) -->
                 <Border Grid.Row="0"
+                        ctrl:Fx.ShakeNonce="{Binding LinkRejectNonce}"
                         Style="{StaticResource TaskInputBorderStyle}"
                         Padding="8,4"
                         Margin="0,0,0,7">
@@ -771,7 +782,7 @@
                         </Grid>
 
                         <Button Grid.Column="3"
-                                Command="{Binding AddLinkCommand}"
+                                ctrl:Fx.Bouncy="True" Command="{Binding AddLinkCommand}"
                                 Cursor="Hand"
                                 Focusable="False"
                                 ToolTip="Add link (Enter)"
@@ -813,7 +824,8 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:LinkItemViewModel}">
-                                <Border Style="{StaticResource LinkPillContainerStyle}"
+                                <Border ctrl:Fx.Entrance="True" ctrl:Fx.Stagger="40"
+                                        Style="{StaticResource LinkPillContainerStyle}"
                                         Margin="0,0,6,6"
                                         Padding="8,7"
                                         Cursor="Hand"
@@ -925,7 +937,7 @@
 
         <!-- TAB 3 TEMPLATE: EYE GRID (Interactive Real Calendar) -->
         <DataTemplate x:Key="EyeGridTabTemplate" DataType="{x:Type vm:MainViewModel}">
-            <Grid>
+            <Grid ctrl:Fx.Entrance="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -962,6 +974,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:EyeGridDayViewModel}">
                                 <Border x:Name="DayRing"
+                                        ctrl:Fx.Entrance="True" ctrl:Fx.Stagger="8"
                                         Width="{Binding DataContext.EyeGridTileSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                         Height="{Binding DataContext.EyeGridTileSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CornerRadius="{Binding DataContext.EyeGridTileRadius, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -1105,7 +1118,7 @@
 
         <!-- TAB 4 TEMPLATE: FOCUS TIMER -->
         <DataTemplate x:Key="FocusTabTemplate" DataType="{x:Type vm:MainViewModel}">
-            <Grid>
+            <Grid ctrl:Fx.Entrance="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
@@ -1146,7 +1159,7 @@
                                     BorderThickness="0"
                                     Cursor="Hand"
                                     Focusable="False"
-                                    Command="{Binding ToggleFocusCommand}"
+                                    ctrl:Fx.Bouncy="True" Command="{Binding ToggleFocusCommand}"
                                     ToolTip="Play / Pause Focus">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
@@ -1170,7 +1183,7 @@
                                     BorderThickness="0"
                                     Cursor="Hand"
                                     Focusable="False"
-                                    Command="{Binding ResetFocusCommand}"
+                                    ctrl:Fx.Bouncy="True" Command="{Binding ResetFocusCommand}"
                                     ToolTip="Reset to 25:00">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
@@ -1213,7 +1226,7 @@
 
         <!-- TAB 5 TEMPLATE: PHONE LINK (Recent Phone Notifications & Unpackaged Status) -->
         <DataTemplate x:Key="PhoneTabTemplate" DataType="{x:Type vm:MainViewModel}">
-            <Grid>
+            <Grid ctrl:Fx.Entrance="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -1235,7 +1248,7 @@
                                VerticalAlignment="Center" />
 
                     <Button Grid.Column="1"
-                            Command="{Binding OpenPhoneLinkCommand}"
+                            ctrl:Fx.Bouncy="True" Command="{Binding OpenPhoneLinkCommand}"
                             Cursor="Hand"
                             Focusable="False"
                             ToolTip="Open Windows Phone Link"
@@ -1255,7 +1268,7 @@
                     </Button>
 
                     <Button Grid.Column="2"
-                            Command="{Binding ClearPhoneNotificationsCommand}"
+                            ctrl:Fx.Bouncy="True" Command="{Binding ClearPhoneNotificationsCommand}"
                             Cursor="Hand"
                             Focusable="False"
                             ToolTip="Clear recent notifications">
@@ -1282,7 +1295,7 @@
                     <ItemsControl ItemsSource="{Binding PhoneNotifications}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type services:PhoneNotificationItem}">
-                                <Border Background="{StaticResource CardWellBrush}"
+                                <Border ctrl:Fx.Entrance="True" ctrl:Fx.Stagger="50" Background="{StaticResource CardWellBrush}"
                                         BorderBrush="{StaticResource CardBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="8"
@@ -1356,7 +1369,7 @@
 
         <!-- MODE TEMPLATES (Centered cleanly inside notch body between the 12px top ears) -->
         <DataTemplate x:Key="CompactStateTemplate" DataType="{x:Type vm:MainViewModel}">
-            <Grid Width="160"
+            <Grid ctrl:Fx.Entrance="True" Width="160"
                   Height="34"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Top">
@@ -1464,7 +1477,7 @@
         </DataTemplate>
 
         <DataTemplate x:Key="PeekStateTemplate" DataType="{x:Type vm:MainViewModel}">
-            <Grid Width="320"
+            <Grid ctrl:Fx.Entrance="True" Width="320"
                   Height="44"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Top">
@@ -1542,7 +1555,7 @@
 
         <!-- WIDER 600x210 MACBOOK 2-COLUMN SPLIT NOTCH -->
         <DataTemplate x:Key="ExpandedStateTemplate" DataType="{x:Type vm:MainViewModel}">
-            <Grid Width="600"
+            <Grid ctrl:Fx.Entrance="True" Width="600"
                   Height="210"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Top">
@@ -1654,7 +1667,7 @@
                                     ToolTip="{Binding PrivacyTooltipText}"
                                     Margin="0,0,5,0" />
 
-                            <Button Command="{Binding CycleAccentColorCommand}"
+                            <Button ctrl:Fx.Bouncy="True" Command="{Binding CycleAccentColorCommand}"
                                     ToolTip="{Binding AccentTooltipText}"
                                     Cursor="Hand"
                                     Focusable="False"
@@ -1861,7 +1874,7 @@
                                                   Stretch="Uniform" />
                                         </Button>
 
-                                        <Button Command="{Binding MediaPlayPauseCommand}"
+                                        <Button ctrl:Fx.Bouncy="True" Command="{Binding MediaPlayPauseCommand}"
                                                 Width="34"
                                                 Height="34"
                                                 Margin="12,0"
@@ -1920,7 +1933,7 @@
 
                                     <StackPanel Grid.Row="0" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,6">
-                                            <Ellipse Width="8" Height="8" Fill="{StaticResource CallLiveGreenBrush}" Margin="0,0,6,0" />
+                                            <Ellipse ctrl:Fx.Pulse="True" Width="8" Height="8" Fill="{StaticResource CallLiveGreenBrush}" Margin="0,0,6,0" />
                                             <TextBlock Text="INCOMING CALL"
                                                        FontFamily="Segoe UI"
                                                        FontSize="9.5"
@@ -1946,7 +1959,7 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <Button Grid.Column="0"
-                                                Command="{Binding OpenPhoneLinkCommand}"
+                                                ctrl:Fx.Bouncy="True" Command="{Binding OpenPhoneLinkCommand}"
                                                 Cursor="Hand"
                                                 Focusable="False"
                                                 Margin="0,0,6,0">
@@ -1964,7 +1977,7 @@
                                             </Button.Template>
                                         </Button>
                                         <Button Grid.Column="1"
-                                                Command="{Binding DismissIncomingCallCommand}"
+                                                ctrl:Fx.Bouncy="True" Command="{Binding DismissIncomingCallCommand}"
                                                 Cursor="Hand"
                                                 Focusable="False">
                                             <Button.Template>
@@ -2109,6 +2122,9 @@
                     </ContentControl.Style>
                 </ContentControl>
 
+                <!-- One-shot confetti on task / focus completion -->
+                <ctrl:ConfettiLayer BurstNonce="{Binding CelebrationNonce}" />
+
                 <!-- Subtle Clipped Bottom Rim Accent Glow -->
                 <Rectangle Height="1.5"
                            VerticalAlignment="Bottom"
@@ -2169,7 +2185,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:IslandTabViewModel}">
-                        <Button Style="{StaticResource DockTabButtonStyle}"
+                        <Button ctrl:Fx.Entrance="True" ctrl:Fx.Stagger="40" Style="{StaticResource DockTabButtonStyle}"
                                 ToolTip="{Binding Title}"
                                 Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 CommandParameter="{Binding Tab}" />
